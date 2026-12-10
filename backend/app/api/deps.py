@@ -38,3 +38,13 @@ def get_current_user(
     if user is None or not user.is_active:
         raise _credentials_exc
     return user
+
+
+def require_admin(current_user: User = Depends(get_current_user)) -> User:
+    """Come `get_current_user`, ma risponde 403 se l'utente non e' admin."""
+    if not current_user.is_admin:
+        raise HTTPException(
+            status.HTTP_403_FORBIDDEN,
+            detail="Operazione riservata agli amministratori",
+        )
+    return current_user

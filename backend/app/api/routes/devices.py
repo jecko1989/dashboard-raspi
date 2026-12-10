@@ -10,7 +10,7 @@ from __future__ import annotations
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
 
-from app.api.deps import get_current_user
+from app.api.deps import get_current_user, require_admin
 from app.db.session import get_db
 from app.models.user import User
 from app.schemas.device import (
@@ -44,6 +44,7 @@ def _to_device_read(device) -> DeviceRead:
     "/devices",
     response_model=DeviceRead,
     status_code=status.HTTP_201_CREATED,
+    dependencies=[Depends(require_admin)],
 )
 def create_device(payload: DeviceCreate, db: Session = Depends(get_db)) -> DeviceRead:
     """Crea un nuovo device e lo persiste nella config YAML + DB."""
@@ -61,7 +62,7 @@ def create_device(payload: DeviceCreate, db: Session = Depends(get_db)) -> Devic
     return _to_device_read(device)
 
 
-@router.put("/devices/{device_id}", response_model=DeviceRead)
+@router.put("/devices/{device_id}", response_model=DeviceRead, dependencies=[Depends(require_admin)])
 def update_device(
     device_id: str, payload: DeviceUpdate, db: Session = Depends(get_db)
 ) -> DeviceRead:
@@ -84,7 +85,11 @@ def update_device(
     return _to_device_read(device)
 
 
-@router.delete("/devices/{device_id}", status_code=status.HTTP_204_NO_CONTENT)
+@router.delete(
+    "/devices/{device_id}",
+    status_code=status.HTTP_204_NO_CONTENT,
+    dependencies=[Depends(require_admin)],
+)
 def delete_device(device_id: str, db: Session = Depends(get_db)):
     """Elimina un device dalla config YAML e dal DB."""
     try:

@@ -9,6 +9,7 @@ from __future__ import annotations
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
 
+from app.api.deps import require_admin
 from app.db.session import get_db
 from app.schemas.luogo import LuogoCreate, LuogoRead, LuogoUpdate
 from app.services import device_service
@@ -30,6 +31,7 @@ def _to_luogo_read(luogo) -> LuogoRead:
     "/luoghi",
     response_model=LuogoRead,
     status_code=status.HTTP_201_CREATED,
+    dependencies=[Depends(require_admin)],
 )
 def create_luogo(payload: LuogoCreate, db: Session = Depends(get_db)) -> LuogoRead:
     """Crea un nuovo luogo e lo persiste nella config YAML + DB."""
@@ -42,7 +44,7 @@ def create_luogo(payload: LuogoCreate, db: Session = Depends(get_db)) -> LuogoRe
     return _to_luogo_read(luogo)
 
 
-@router.put("/luoghi/{luogo_id}", response_model=LuogoRead)
+@router.put("/luoghi/{luogo_id}", response_model=LuogoRead, dependencies=[Depends(require_admin)])
 def update_luogo(
     luogo_id: str, payload: LuogoUpdate, db: Session = Depends(get_db)
 ) -> LuogoRead:
@@ -58,7 +60,11 @@ def update_luogo(
     return _to_luogo_read(luogo)
 
 
-@router.delete("/luoghi/{luogo_id}", status_code=status.HTTP_204_NO_CONTENT)
+@router.delete(
+    "/luoghi/{luogo_id}",
+    status_code=status.HTTP_204_NO_CONTENT,
+    dependencies=[Depends(require_admin)],
+)
 def delete_luogo(luogo_id: str, db: Session = Depends(get_db)):
     """Elimina un luogo vuoto dalla config YAML e dal DB."""
     try:

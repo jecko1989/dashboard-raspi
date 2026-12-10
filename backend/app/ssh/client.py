@@ -7,6 +7,7 @@ per efficienza durante la raccolta metriche.
 from __future__ import annotations
 
 import os
+import threading
 from dataclasses import dataclass
 
 import paramiko
@@ -19,6 +20,45 @@ logger = get_logger(__name__)
 
 class SSHError(Exception):
     """Errore generico durante l'operazione SSH."""
+
+
+_TOFU_LOCK = threading.Lock()
+_tofu_warned = False
+
+
+def _tofu_usable(path: str) -> bool:
+    """True se il file TOFU e' scrivibile (cartella esistente e scrivibile)."""
+    folder = os.path.dirname(path) or "."
+    return os.path.isdir(folder) and os.access(folder, os.W_OK)
+
+
+def _warn_tofu_unavailable(path: str) -> None:
+    global _tofu_warned
+    if not _tofu_warned:
+        _tofu_warned = True
+        logger.warning(
+            "TOFU SSH non disponibile (%r non scrivibile): le host key NON vengono verificate. "
+            "Imposta SSH_TOFU_PATH o SSH_KNOWN_HOSTS_PATH.",
+            path,
+        )
+
+
+class _PersistentTofuPolicy(paramiko.MissingHostKeyPolicy):
+    """Salva la host key al primo contatto; le connessioni successive la verificano."""
+
+    def __init__(self, path: str) -> None:
+        self.path = path
+
+    def missing_host_key(self, client, hostname, key) -> None:  # noqa: ANN001 - firma paramiko
+        logger.warning("Nuova host key per %s (%s): salvata (TOFU).", hostname, key.get_name())
+        with _TOFU_LOCK:
+            # rilegge il file: altri thread potrebbero aver aggiunto host nel frattempo
+            keys = paramiko.HostKeys()
+            if os.path.exists(self.path):
+                keys.load(self.path)
+            keys.add(hostname, key.get_name(), key)
+            keys.save(self.path)
+        client._host_keys.add(hostname, key.get_name(), key)
 
 
 @dataclass
@@ -68,8 +108,17 @@ class SSHClient:
             client.load_host_keys(known_hosts)
             client.set_missing_host_key_policy(paramiko.RejectPolicy())
         elif self._settings.ssh_auto_add_host_keys:
-            # TOFU: accettabile su VPN privata per l'MVP. Vedi README per hardening.
-            client.set_missing_host_key_policy(paramiko.AutoAddPolicy())
+            tofu = self._settings.ssh_tofu_path
+            if tofu and _tofu_usable(tofu):
+                # TOFU persistente: la prima host key vista viene salvata, poi una chiave
+                # diversa fa fallire la connessione (BadHostKeyException).
+                with _TOFU_LOCK:
+                    if os.path.exists(tofu):
+                        client.load_host_keys(tofu)
+                client.set_missing_host_key_policy(_PersistentTofuPolicy(tofu))
+            else:
+                _warn_tofu_unavailable(tofu)
+                client.set_missing_host_key_policy(paramiko.AutoAddPolicy())
         else:
             client.set_missing_host_key_policy(paramiko.RejectPolicy())
 

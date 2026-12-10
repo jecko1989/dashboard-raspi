@@ -17,6 +17,12 @@ services:
       DATABASE_URL: "sqlite:////data/raspberry_dashboard.db"
       DEVICES_CONFIG_PATH: "/config/devices.yaml"
       SSH_KEYS_DIR: "/secrets/ssh"
+      SSH_TOFU_PATH: "/data/known_hosts"         # host key SSH salvate al primo contatto (nel volume)
+      # uvicorn si fida di X-Forwarded-For SOLO dal container nginx (IP fisso qui sotto):
+      # cosi' il rate limit vede l'IP reale e chi raggiunge la :8000 non puo' falsificarlo.
+      FORWARDED_ALLOW_IPS: "172.31.250.10"
+    networks:
+      - dash
     volumes:
       - backend_data:/data                       # persistenza DB SQLite
       - ./config:/config:ro                      # configurazione device (sola lettura)
@@ -42,12 +48,21 @@ services:
       # e nginx del container fa proxy di /api al backend.
       args:
         VITE_API_BASE_URL: ""
+    networks:
+      dash:
+        ipv4_address: 172.31.250.10              # IP fisso: e' l'unico proxy fidato dal backend
     ports:
       - "${FRONTEND_PORT:-8080}:80"
     depends_on:
       backend:
         condition: service_healthy
     restart: unless-stopped
+
+networks:
+  dash:
+    ipam:
+      config:
+        - subnet: 172.31.250.0/24
 
 volumes:
   backend_data:

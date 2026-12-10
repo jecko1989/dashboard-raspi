@@ -39,6 +39,11 @@ class Settings(BaseSettings):
     # Se True e known_hosts non e' disponibile, aggiunge automaticamente l'host key
     # (TOFU). Comodo per MVP su VPN privata; disattivare in ambienti piu' esposti.
     ssh_auto_add_host_keys: bool = Field(default=True)
+    # TOFU persistente: file dove salvare la host key al primo contatto (usato quando
+    # ssh_known_hosts_path e' vuoto e ssh_auto_add_host_keys e' True). Le connessioni
+    # successive con una host key diversa vengono rifiutate. Se la cartella non e'
+    # scrivibile si ricade su AutoAddPolicy (nessuna verifica) con un avviso nel log.
+    ssh_tofu_path: str = Field(default="/data/known_hosts")
 
     # Auth (placeholder in Fase 1, usato nelle fasi successive)
     jwt_secret_key: str = Field(default="CHANGE_ME")
@@ -73,6 +78,23 @@ class Settings(BaseSettings):
     def cors_origins_list(self) -> list[str]:
         """Ritorna le origini CORS come lista."""
         return [o.strip() for o in self.cors_origins.split(",") if o.strip()]
+
+
+def validate_security_settings(s: Settings) -> None:
+    """Rifiuta l'avvio con segreti di default o placeholder (JWT forgiabile).
+
+    Solleva RuntimeError. `admin` come password resta ammessa solo in development
+    (e' il login di run-local).
+    """
+    problemi: list[str] = []
+    if s.jwt_secret_key.upper().startswith("CHANGE_ME") or len(s.jwt_secret_key) < 16:
+        problemi.append("JWT_SECRET_KEY e' un placeholder o ha meno di 16 caratteri")
+    if s.admin_password.upper().startswith("CHANGE_ME"):
+        problemi.append("ADMIN_PASSWORD e' un placeholder")
+    elif s.environment != "development" and s.admin_password == "admin":
+        problemi.append("ADMIN_PASSWORD='admin' non e' ammessa fuori da development")
+    if problemi:
+        raise RuntimeError("Configurazione insicura: " + "; ".join(problemi) + ". Imposta .env.")
 
 
 @lru_cache

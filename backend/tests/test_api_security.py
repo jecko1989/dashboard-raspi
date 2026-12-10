@@ -1,0 +1,98 @@
+"""Sicurezza API: enforcement admin sugli endpoint mutanti, rate limit del login, TOFU SSH.
+
+Nuovo file: test_security.py copre solo hash e JWT, niente su route e SSH.
+"""
+from __future__ import annotations
+
+import paramiko
+import pytest
+from fastapi.testclient import TestClient
+from sqlalchemy import create_engine
+from sqlalchemy.orm import sessionmaker
+from sqlalchemy.pool import StaticPool
+
+from app import models  # noqa: F401 - registra i modelli su Base.metadata
+from app.api.routes import auth as auth_routes
+from app.core.ratelimit import RateLimiter
+from app.core.security import create_access_token, hash_password
+from app.db.base import Base
+from app.db.session import get_db
+from app.main import app
+from app.models.user import User
+from app.ssh.client import _PersistentTofuPolicy
+
+
+@pytest.fixture()
+def client():
+    engine = create_engine(
+        "sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool
+    )
+    Base.metadata.create_all(engine)
+    factory = sessionmaker(bind=engine)
+    with factory() as s:
+        s.add(User(username="boss", hashed_password=hash_password("pw-boss-123"), is_admin=True, is_active=True))
+        s.add(User(username="mortal", hashed_password=hash_password("pw-mortal-123"), is_admin=False, is_active=True))
+        s.commit()
+
+    def _db():
+        with factory() as session:
+            yield session
+
+    app.dependency_overrides[get_db] = _db
+    try:
+        yield TestClient(app)  # senza `with`: niente lifespan, niente scheduler/SSH
+    finally:
+        app.dependency_overrides.clear()
+
+
+def _auth(username: str) -> dict[str, str]:
+    return {"Authorization": f"Bearer {create_access_token(username)}"}
+
+
+MUTATIONS = [
+    ("post", "/api/devices", {}),
+    ("put", "/api/devices/x", {}),
+    ("delete", "/api/devices/x", None),
+    ("post", "/api/luoghi", {}),
+    ("put", "/api/luoghi/x", {}),
+    ("delete", "/api/luoghi/x", None),
+]
+
+
+@pytest.mark.parametrize(("method", "url", "body"), MUTATIONS)
+def test_mutations_require_admin(client, method, url, body):
+    kw = {"json": body} if body is not None else {}
+    assert getattr(client, method)(url, headers=_auth("mortal"), **kw).status_code == 403
+    assert getattr(client, method)(url, **kw).status_code == 401
+    # l'admin supera il controllo (poi puo' fallire per validazione/404, ma non 401/403)
+    assert getattr(client, method)(url, headers=_auth("boss"), **kw).status_code not in (401, 403)
+
+
+def test_login_ok_and_wrong_password(client):
+    ok = client.post("/api/auth/login", json={"username": "boss", "password": "pw-boss-123"})
+    assert ok.status_code == 200 and ok.json()["access_token"]
+    assert client.post("/api/auth/login", json={"username": "boss", "password": "no"}).status_code == 401
+
+
+def test_login_rate_limited(client, monkeypatch):
+    monkeypatch.setattr(auth_routes, "_login_limiter", RateLimiter(limit=2, window_seconds=60))
+    bad = {"username": "boss", "password": "no"}
+    assert [client.post("/api/auth/login", json=bad).status_code for _ in range(3)] == [401, 401, 429]
+
+
+def test_tofu_saves_first_key_then_rejects_a_different_one(tmp_path):
+    path = str(tmp_path / "known_hosts")
+    key1, key2 = paramiko.RSAKey.generate(1024), paramiko.RSAKey.generate(1024)
+
+    _PersistentTofuPolicy(path).missing_host_key(paramiko.SSHClient(), "pi1", key1)
+
+    again = paramiko.SSHClient()
+    again.load_host_keys(path)
+    assert again._host_keys.check("pi1", key1)  # stessa chiave: ok
+    assert not again._host_keys.check("pi1", key2)  # chiave diversa: verrebbe rifiutata
+
+    # un secondo host non cancella il primo
+    _PersistentTofuPolicy(path).missing_host_key(paramiko.SSHClient(), "pi2", key2)
+    final = paramiko.SSHClient()
+    final.load_host_keys(path)
+    assert final._host_keys.check("pi1", key1) and final._host_keys.check("pi2", key2)

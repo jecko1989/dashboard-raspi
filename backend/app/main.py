@@ -11,7 +11,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.api.router import api_router
-from app.core.config import get_settings
+from app.core.config import get_settings, validate_security_settings
 from app.core.logging import get_logger, setup_logging
 from app.db.init_db import init_db
 from app.db.session import SessionLocal
@@ -28,6 +28,7 @@ settings = get_settings()
 async def lifespan(app: FastAPI):
     """Ciclo di vita dell'app: startup e shutdown."""
     logger.info("Avvio %s (env=%s)", settings.app_name, settings.environment)
+    validate_security_settings(settings)
     init_db()
 
     # Sincronizza luoghi/device dalla config al DB.
