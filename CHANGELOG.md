@@ -54,6 +54,7 @@
 
 ### Fix
 
+* **config:** in `.env.example` i commenti di `ENVIRONMENT` e `LOG_LEVEL` stanno sulla riga sopra (con systemd finivano nel valore); rimosso l'avviso di Pydantic su `settings_encryption_key`
 * **config:** un `devices.yaml` mancante o vuoto all'avvio non cancella piu' device, metriche, eventi e audit dal DB; la riscrittura del file e' ora atomica e protetta da lock
 * **ssh:** un comando di lettura senza risposta non blocca piu' per sempre il monitoraggio di tutti i device; corretto anche il blocco con output molto grandi
 * **commands:** `reboot`/`shutdown` verso un device irraggiungibile risultavano riusciti, mentre una disconnessione dopo l'invio risultava un errore

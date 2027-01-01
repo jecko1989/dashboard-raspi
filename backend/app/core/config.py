@@ -19,6 +19,8 @@ class Settings(BaseSettings):
         env_file_encoding="utf-8",
         extra="ignore",
         case_sensitive=False,
+        # Il default protegge anche "settings_", usato da settings_encryption_key.
+        protected_namespaces=("model_",),
     )
 
     # Applicazione
