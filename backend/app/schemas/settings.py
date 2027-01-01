@@ -40,7 +40,7 @@ class TelegramSettingsUpdate(BaseModel):
     bot_token: Annotated[
         str,
         StringConstraints(
-            strip_whitespace=True, max_length=255, pattern=r"^([0-9]+:[A-Za-z0-9_-]{30,})?$"
+            strip_whitespace=True, max_length=100, pattern=r"^([0-9]+:[A-Za-z0-9_-]{30,})?$"
         ),
     ] | None = None
     chat_id: Annotated[

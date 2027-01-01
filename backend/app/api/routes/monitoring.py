@@ -135,7 +135,10 @@ def update_telegram_settings(
     body: TelegramSettingsUpdate, db: Session = Depends(get_db)
 ) -> TelegramSettingsRead:
     """Salva token del bot e chat id (solo admin)."""
-    settings_service.set_telegram_credentials(db, body.bot_token, body.chat_id)
+    try:
+        settings_service.set_telegram_credentials(db, body.bot_token, body.chat_id)
+    except settings_service.SettingsError as exc:
+        raise HTTPException(status.HTTP_409_CONFLICT, detail=str(exc)) from exc
     return get_telegram_settings(db)
 
 
