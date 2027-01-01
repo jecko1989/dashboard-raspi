@@ -15,6 +15,7 @@ from app import models  # noqa: F401 - registra i modelli su Base.metadata
 from app.api.routes import auth as auth_routes
 from app.api.routes import commands as commands_routes
 from app.api.routes import shell as shell_routes
+from app.core.config import get_settings
 from app.core.ratelimit import RateLimiter
 from app.core.security import create_access_token, hash_password
 from app.db.base import Base
@@ -100,6 +101,17 @@ def test_telegram_settings_never_return_the_token(client):
         assert client.put(url, headers=boss, json=bad).status_code == 422
     client.put(url, headers=boss, json={"bot_token": "", "chat_id": ""})
     assert client.get(url, headers=boss).json() == {"token_set": False, "chat_id": ""}
+
+
+def test_telegram_token_is_never_stored_without_a_key(client, monkeypatch):
+    url, boss = "/api/settings/notifications", _auth("boss")
+    for key in ("", "non-valida"):
+        monkeypatch.setattr(get_settings(), "settings_encryption_key", key)
+        response = client.put(
+            url, headers=boss, json={"bot_token": "123456:" + "A" * 35, "chat_id": "42"}
+        )
+        assert response.status_code == 409 and "SETTINGS_ENCRYPTION_KEY" in response.json()["detail"]
+        assert client.get(url, headers=boss).json() == {"token_set": False, "chat_id": ""}
 
 
 def test_login_ok_and_wrong_password(client):

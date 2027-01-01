@@ -6,6 +6,7 @@ import json
 from datetime import datetime, timedelta, timezone
 
 import pytest
+from cryptography.fernet import Fernet
 from sqlalchemy import create_engine, inspect, select, text
 from sqlalchemy.orm import sessionmaker
 
@@ -15,6 +16,7 @@ from app.core.config import get_settings
 from app.db import init_db as init_db_module
 from app.db.base import Base
 from app.models.alert import Alert
+from app.models.app_setting import AppSetting
 from app.models.device import Device
 from app.models.luogo import Luogo
 from app.models.metric import Metric
@@ -241,6 +243,18 @@ def test_saved_credentials_override_env_and_disabling_drops_the_queue(db, telegr
     settings_service.set_telegram_credentials(db, "", "")  # vince sul .env, ancora impostato
     notification_service.flush(db)
     assert sent == [] and not notification_service._queue
+
+
+def test_token_is_encrypted_and_unreadable_with_another_key(db, monkeypatch, caplog):
+    token = "123456:" + "A" * 93  # il massimo accettato dall'API
+    settings_service.set_telegram_credentials(db, token, "42")
+    stored = db.get(AppSetting, "telegram_bot_token").value
+    assert token not in stored and len(stored) <= 255  # larghezza della colonna
+    assert settings_service.telegram_credentials(db) == (token, "42")
+
+    monkeypatch.setattr(get_settings(), "settings_encryption_key", Fernet.generate_key().decode())
+    assert settings_service.telegram_credentials(db) == ("", "42")
+    assert "non leggibile" in caplog.text and token not in caplog.text
 
 
 def test_saved_alert_is_notified_even_if_collection_then_crashes(db, monkeypatch, telegram):

@@ -12,3 +12,4 @@ _tmp = Path(tempfile.mkdtemp(prefix="dashboard-test-"))
 os.environ["DATABASE_URL"] = f"sqlite:///{(_tmp / 'test.db').as_posix()}"
 os.environ["DEVICES_CONFIG_PATH"] = str(_tmp / "devices.yaml")
 os.environ["TELEGRAM_BOT_TOKEN"] = ""
+os.environ["SETTINGS_ENCRYPTION_KEY"] = "MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY="  # fittizia

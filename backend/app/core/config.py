@@ -62,6 +62,10 @@ class Settings(BaseSettings):
     telegram_bot_token: str = Field(default="")
     telegram_chat_id: str = Field(default="")
 
+    # Chiave Fernet che cifra nel DB i segreti salvati dalle Impostazioni. Separata da
+    # JWT_SECRET_KEY: cambiare quella non deve rendere illeggibile il token.
+    settings_encryption_key: str = Field(default="")
+
     # Rate limiting endpoint di comando (richieste al minuto per client IP).
     command_rate_limit_per_minute: int = Field(default=10)
 

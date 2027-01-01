@@ -375,7 +375,15 @@ Nuovi alert e alert risolti possono arrivare su Telegram. Si configurano in Impo
 | Token del bot | `TELEGRAM_BOT_TOKEN` | Token del bot creato con @BotFather |
 | Chat id | `TELEGRAM_CHAT_ID` | Id della chat che riceve i messaggi (`message.chat.id` in `https://api.telegram.org/bot<TOKEN>/getUpdates`, dopo aver scritto al bot) |
 
-Il token è salvato in chiaro nel database (proteggi anche i backup) e l'API non lo restituisce mai. Per verificare l'invio usa "Invia notifica di prova". I device con alert silenziati non inviano notifiche. Se Telegram non è raggiungibile l'invio viene ritentato al ciclo successivo. Se si ferma il Raspberry che ospita la dashboard non parte alcuna notifica: per quel caso serve un controllo esterno.
+Per salvare il token dalla pagina serve `SETTINGS_ENCRYPTION_KEY` nel `.env` (poi riavvia il backend):
+
+```bash
+python3 -c "import base64, os; print(base64.urlsafe_b64encode(os.urandom(32)).decode())"
+```
+
+Con questa chiave il token viene cifrato nel database; l'API non lo restituisce mai. Se cambi o perdi la chiave devi reinserire il token. Non conservare `.env` e database nello stesso backup: insieme permettono di decifrarlo.
+
+ Per verificare l'invio usa "Invia notifica di prova". I device con alert silenziati non inviano notifiche. Se Telegram non è raggiungibile l'invio viene ritentato al ciclo successivo. Se si ferma il Raspberry che ospita la dashboard non parte alcuna notifica: per quel caso serve un controllo esterno.
 
 ### Configurazione sudoers richiesta sui Raspberry
 
@@ -540,7 +548,7 @@ Distribuito con licenza [MIT](LICENSE).
 
 | File / cartella | Motivo |
 |---|---|
-| `.env`, `*.env` | Segreti: `JWT_SECRET_KEY`, `ADMIN_PASSWORD`, ecc. |
+| `.env`, `*.env` | Segreti: `JWT_SECRET_KEY`, `ADMIN_PASSWORD`, `SETTINGS_ENCRYPTION_KEY`, ecc. |
 | `secrets/ssh/id_*`, `*.key`, `*.pem` | Chiavi SSH private dei Raspberry |
 | `config/devices.yaml` | IP/hostname reali (usa `devices.example.yaml`) |
 | `*.db`, `*.sqlite*`, `data/` | Database con utenti e audit |
