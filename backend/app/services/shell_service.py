@@ -20,7 +20,7 @@ import threading
 import time
 
 from fastapi import WebSocket, WebSocketDisconnect
-from jose import JWTError
+from jwt import PyJWTError
 from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
@@ -37,7 +37,7 @@ from app.ssh.client import SSHClient, SSHError, SSHTarget
 logger = get_logger(__name__)
 
 _settings = get_settings()
-_MAX_DETAIL = 2000
+_MAX_DETAIL = 1024  # colonna String(1024)
 _RECV_CHUNK = 4096
 _RECV_TIMEOUT = 0.2  # secondi: consente al reader di verificare la chiusura
 
@@ -72,12 +72,12 @@ def _target(device: Device) -> SSHTarget:
 
 
 def authenticate_token(db: Session, token: str | None) -> User:
-    """Valida il JWT passato in query string e richiede privilegi admin."""
+    """Valida il JWT inviato dal client WebSocket e richiede privilegi admin."""
     if not token:
         raise ShellAuthError("Token mancante")
     try:
         payload = decode_access_token(token)
-    except JWTError as exc:
+    except PyJWTError as exc:
         raise ShellAuthError("Token non valido o scaduto") from exc
 
     username = payload.get("sub")

@@ -146,8 +146,17 @@ def sync_config_to_db(db: Session, config: DevicesConfig | None = None) -> None:
 
     Rimuove anche i luoghi/device non piu' presenti nella config
     (es. dopo un rename dell'id), insieme alle righe dipendenti dei device.
+
+    Se la config non definisce affatto i luoghi (file mancante o vuoto) non tocca
+    il DB: il prune cancellerebbe tutti i device con metriche, eventi e audit.
     """
     config = config or load_devices_config()
+    if "luoghi" not in config.model_fields_set:
+        logger.error(
+            "Config device mancante o senza la chiave 'luoghi': sincronizzazione "
+            "saltata, i dati gia' presenti nel DB restano invariati."
+        )
+        return
 
     for lg in config.luoghi:
         luogo = db.get(Luogo, lg.id)

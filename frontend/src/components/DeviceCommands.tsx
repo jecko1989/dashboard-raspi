@@ -535,28 +535,32 @@ export function DeviceCommands({
     <div className="space-y-4">
       <div className="flex flex-wrap gap-2">
         {leadingActions}
-        <button
-          onClick={() => setPending({ kind: 'update' })}
-          disabled={running}
-          className="inline-flex items-center gap-2 rounded-md bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-60"
-        >
-          {runningKind === 'update' && <Spinner />}
-          {runningKind === 'update' ? 'Aggiornamento…' : 'Aggiorna pacchetti'}
-        </button>
-        <button
-          onClick={() => setPending({ kind: 'reboot' })}
-          disabled={running}
-          className="rounded-md bg-amber-500 px-4 py-2 text-sm font-medium text-white hover:bg-amber-600 disabled:cursor-not-allowed disabled:opacity-60"
-        >
-          Riavvia
-        </button>
-        <button
-          onClick={() => setPending({ kind: 'shutdown' })}
-          disabled={running}
-          className="rounded-md bg-red-600 px-4 py-2 text-sm font-medium text-white hover:bg-red-700 disabled:cursor-not-allowed disabled:opacity-60"
-        >
-          Spegni
-        </button>
+        {isAdmin && (
+          <>
+            <button
+              onClick={() => setPending({ kind: 'update' })}
+              disabled={running}
+              className="inline-flex items-center gap-2 rounded-md bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-60"
+            >
+              {runningKind === 'update' && <Spinner />}
+              {runningKind === 'update' ? 'Aggiornamento…' : 'Aggiorna pacchetti'}
+            </button>
+            <button
+              onClick={() => setPending({ kind: 'reboot' })}
+              disabled={running}
+              className="rounded-md bg-amber-500 px-4 py-2 text-sm font-medium text-white hover:bg-amber-600 disabled:cursor-not-allowed disabled:opacity-60"
+            >
+              Riavvia
+            </button>
+            <button
+              onClick={() => setPending({ kind: 'shutdown' })}
+              disabled={running}
+              className="rounded-md bg-red-600 px-4 py-2 text-sm font-medium text-white hover:bg-red-700 disabled:cursor-not-allowed disabled:opacity-60"
+            >
+              Spegni
+            </button>
+          </>
+        )}
         {isAdmin && (
           <button
             onClick={() => setShellOpen(true)}

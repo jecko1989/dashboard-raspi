@@ -15,7 +15,7 @@ from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, Uplo
 from fastapi.responses import Response
 from sqlalchemy.orm import Session
 
-from app.api.deps import get_current_user
+from app.api.deps import get_current_user, require_admin
 from app.core.config import get_settings
 from app.core.logging import get_logger
 from app.core.ratelimit import RateLimiter
@@ -91,7 +91,7 @@ def reboot(
     device_id: str,
     body: CommandRequest,
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(require_admin),
 ):
     device = _require_device(db, device_id)
     _require_confirm(body)
@@ -107,7 +107,7 @@ def shutdown(
     device_id: str,
     body: CommandRequest,
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(require_admin),
 ):
     device = _require_device(db, device_id)
     _require_confirm(body)
@@ -123,7 +123,7 @@ def update(
     device_id: str,
     body: CommandRequest,
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(require_admin),
 ):
     device = _require_device(db, device_id)
     _require_confirm(body)
@@ -292,7 +292,7 @@ def myst_backup(
     response_model=CommandResult,
     dependencies=[Depends(rate_limit)],
 )
-async def myst_restore(
+def myst_restore(
     device_id: str,
     file: UploadFile = File(...),
     confirm: bool = Form(False),
@@ -310,7 +310,7 @@ async def myst_restore(
             detail="Conferma richiesta: impostare confirm=true",
         )
     device = _require_device(db, device_id)
-    zip_bytes = await file.read()
+    zip_bytes = file.file.read()
     if not zip_bytes:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, detail="File vuoto")
     try:

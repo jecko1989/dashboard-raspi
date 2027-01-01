@@ -10,6 +10,7 @@ import type {
   DashboardEvent,
   EventFilters,
   Metric,
+  MetricTrendPoint,
   Thresholds,
   ThresholdsUpdatePayload,
   ServiceStatus,
@@ -151,6 +152,16 @@ export async function getMetricHistory(
   return data;
 }
 
+export async function getMetricTrend(
+  deviceId: string,
+  hours: number,
+): Promise<MetricTrendPoint[]> {
+  const { data } = await api.get<MetricTrendPoint[]>(`/devices/${deviceId}/metrics/trend`, {
+    params: { hours },
+  });
+  return data;
+}
+
 export async function checkDevice(deviceId: string): Promise<Device> {
   const { data } = await api.post<Device>(`/devices/${deviceId}/check`);
   return data;
@@ -223,6 +234,11 @@ export async function updateThresholds(
 ): Promise<Thresholds> {
   const { data } = await api.put<Thresholds>('/settings/thresholds', payload);
   return data;
+}
+
+// Invia una notifica Telegram di prova (solo admin).
+export async function sendTestNotification(): Promise<void> {
+  await api.post('/settings/notifications/test');
 }
 
 // --- Servizi -----------------------------------------------------------------

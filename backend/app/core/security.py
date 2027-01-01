@@ -10,7 +10,7 @@ from datetime import datetime, timedelta, timezone
 from typing import Any
 
 import bcrypt
-from jose import jwt
+import jwt
 
 from app.core.config import get_settings
 
@@ -44,6 +44,6 @@ def create_access_token(subject: str, expires_minutes: int | None = None) -> str
 
 
 def decode_access_token(token: str) -> dict[str, Any]:
-    """Decodifica e valida un JWT. Solleva jose.JWTError se non valido."""
+    """Decodifica e valida un JWT. Solleva jwt.PyJWTError se non valido."""
     settings = get_settings()
     return jwt.decode(token, settings.jwt_secret_key, algorithms=[settings.jwt_algorithm])

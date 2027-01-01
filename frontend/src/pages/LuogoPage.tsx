@@ -7,6 +7,7 @@ import { LuogoSection } from '../components/LuogoSection';
 import { DeviceCreateModal } from '../components/DeviceCreateModal';
 import { CommandModal } from '../components/CommandModal';
 import { LuogoFormModal } from '../components/LuogoFormModal';
+import { StaleBanner } from '../components/StaleBanner';
 import { deleteLuogo } from '../services/api';
 
 // Pagina di un singolo luogo.
@@ -44,11 +45,12 @@ export function LuogoPage() {
   };
 
   if (loading) return <p className="text-gray-500">Caricamento…</p>;
-  if (error) return <p className="text-red-600">Errore: {error}</p>;
+  if (error && devices.length === 0) return <p className="text-red-600">Errore: {error}</p>;
   if (!luogo) return <p className="text-gray-500">Luogo non trovato.</p>;
 
   return (
     <div className="space-y-6">
+      <StaleBanner error={error} />
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <h1 className="text-2xl font-bold text-gray-900 dark:text-gray-100">

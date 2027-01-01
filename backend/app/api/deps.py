@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from fastapi import Depends, HTTPException, status
 from fastapi.security import OAuth2PasswordBearer
-from jose import JWTError
+from jwt import PyJWTError
 from sqlalchemy.orm import Session
 
 from app.core.security import decode_access_token
@@ -27,7 +27,7 @@ def get_current_user(
     """Valida il JWT Bearer e ritorna l'utente corrente."""
     try:
         payload = decode_access_token(token)
-    except JWTError as exc:
+    except PyJWTError as exc:
         raise _credentials_exc from exc
 
     username = payload.get("sub")

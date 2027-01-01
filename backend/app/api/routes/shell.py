@@ -1,8 +1,10 @@
 """Endpoint WebSocket della shell web interattiva.
 
 L'autenticazione NON usa l'header Bearer (i WebSocket lato browser non lo
-inviano): il JWT arriva in query string (`?token=...`) ed e' validato in
-`shell_service.authenticate_token`, che richiede privilegi admin.
+inviano): il JWT arriva come secondo sotto-protocollo WebSocket
+(`Sec-WebSocket-Protocol: bearer, <jwt>`) ed e' validato in
+`shell_service.authenticate_token`, che richiede privilegi admin. Non va accettato
+in query string: gli URL finiscono in chiaro nei log di nginx e uvicorn.
 
 La logica di sessione (PTY SSH, ponte I/O, audit, timeout) e' nel service:
 la route resta sottile.
@@ -28,10 +30,12 @@ def _int_param(websocket: WebSocket, name: str, default: int) -> int:
 
 @router.websocket("/ws/devices/{device_id}/shell")
 async def device_shell(websocket: WebSocket, device_id: str) -> None:
-    await websocket.accept()
+    protocols = websocket.scope.get("subprotocols", [])
+    has_token = len(protocols) == 2 and protocols[0] == "bearer"
+    await websocket.accept(subprotocol="bearer" if has_token else None)
     db = SessionLocal()
     try:
-        token = websocket.query_params.get("token")
+        token = protocols[1] if has_token else None
         try:
             user = shell_service.authenticate_token(db, token)
         except shell_service.ShellAuthError as exc:

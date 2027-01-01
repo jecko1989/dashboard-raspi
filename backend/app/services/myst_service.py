@@ -118,8 +118,11 @@ def restore_backup(
     except zipfile.BadZipFile as exc:
         raise MystError("Il file caricato non è uno zip valido.") from exc
 
-    # 1. Ferma il servizio (audited).
-    command_service.run_command(db, device, "myst_stop", requested_by=requested_by)
+    # 1. Ferma il servizio (audited). Se non si ferma non si estrae: scrivere sopra
+    # un nodo attivo puo' corrompere i suoi database.
+    stop = command_service.run_command(db, device, "myst_stop", requested_by=requested_by)
+    if stop.status != "success":
+        raise MystError(f"Ripristino annullato, il nodo non si è fermato: {stop.detail}")
 
     # 2. Estrae il tar nella data-dir (stream binario su stdin).
     try:

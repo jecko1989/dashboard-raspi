@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Terminal } from '@xterm/xterm';
 import { FitAddon } from '@xterm/addon-fit';
 import '@xterm/xterm/css/xterm.css';
-import { buildShellSocketUrl } from '../services/shell';
+import { openShellSocket } from '../services/shell';
 
 interface ShellModalProps {
   open: boolean;
@@ -41,11 +41,10 @@ export function ShellModal({ open, deviceId, deviceName, onClose }: ShellModalPr
     setState('connecting');
     setStatusText('Connessione in corso…');
 
-    const url = buildShellSocketUrl(deviceId, {
+    const ws = openShellSocket(deviceId, {
       cols: term.cols,
       rows: term.rows,
     });
-    const ws = new WebSocket(url);
     ws.binaryType = 'arraybuffer';
 
     const sendResize = () => {

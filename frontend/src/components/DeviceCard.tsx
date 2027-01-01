@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import type { Device, Metric } from '../types';
+import { useAuth } from '../context/AuthContext';
 import { StatusBadge } from './StatusBadge';
 import { KebabMenu } from './KebabMenu';
 import { formatDateTime, formatLatency, formatPercent, formatTemp, formatUptime } from '../utils/format';
@@ -29,7 +30,7 @@ const CMD_LABELS: Record<QuickCmd, string> = {
 };
 
 const DONE_LABELS: Record<QuickCmd, string> = {
-  update: 'Aggiornamento avviato',
+  update: 'Aggiornamento completato',
   reboot: 'Riavvio avviato',
   shutdown: 'Spegnimento avviato',
 };
@@ -77,6 +78,7 @@ function MetricCell({
 }
 
 export function DeviceCard({ device, onEdit, onDelete }: DeviceCardProps) {
+  const { isAdmin } = useAuth();
   const hasMenu = Boolean(onEdit || onDelete);
   const [cmdState, setCmdState] = useState<CmdState>({ phase: 'idle' });
   const [metric, setMetric] = useState<Metric | null>(null);
@@ -90,15 +92,25 @@ export function DeviceCard({ device, onEdit, onDelete }: DeviceCardProps) {
 
   const runCmd = async (cmd: QuickCmd) => {
     setCmdState({ phase: 'running', cmd });
+    let ok = false;
+    let msg = 'Comando fallito';
     try {
-      if (cmd === 'reboot') await commandReboot(device.id);
-      else if (cmd === 'shutdown') await commandShutdown(device.id);
-      else await commandUpdate(device.id, false);
-      setCmdState({ phase: 'done', ok: true, msg: DONE_LABELS[cmd] });
-    } catch {
-      setCmdState({ phase: 'done', ok: false, msg: 'Comando fallito' });
+      const res =
+        cmd === 'reboot'
+          ? await commandReboot(device.id)
+          : cmd === 'shutdown'
+            ? await commandShutdown(device.id)
+            : await commandUpdate(device.id, false);
+      // Il backend risponde 200 anche se il comando fallisce sul device.
+      ok = res.status === 'success';
+      msg = ok ? DONE_LABELS[cmd] : `Comando fallito: ${res.detail ?? res.status}`;
+    } catch (err) {
+      const detail = (err as { response?: { data?: { detail?: unknown } } })?.response?.data?.detail;
+      if (typeof detail === 'string') msg = `Comando fallito: ${detail}`;
     }
-    setTimeout(() => setCmdState({ phase: 'idle' }), 2500);
+    setCmdState({ phase: 'done', ok, msg });
+    // Un errore resta visibile piu' a lungo: va letto.
+    setTimeout(() => setCmdState({ phase: 'idle' }), ok ? 2500 : 10_000);
   };
 
   const handleBtn = (cmd: QuickCmd) => {
@@ -226,15 +238,15 @@ export function DeviceCard({ device, onEdit, onDelete }: DeviceCardProps) {
         </div>
       </Link>
 
-      {/* ── Barra azioni rapide ── */}
-      <div className="flex items-center justify-center gap-1.5 border-t border-gray-100 px-3 py-2 dark:border-gray-700">
+      {/* ── Barra azioni rapide (solo admin) ── */}
+      {isAdmin && <div className="flex items-center justify-center gap-1.5 border-t border-gray-100 px-3 py-2 dark:border-gray-700">
         {cmdState.phase === 'running' ? (
           <span className="flex items-center gap-1.5 text-xs text-gray-500 dark:text-gray-400">
             <Spinner />
             {CMD_LABELS[cmdState.cmd]}…
           </span>
         ) : cmdState.phase === 'done' ? (
-          <span className={`text-xs font-medium ${cmdState.ok ? 'text-green-600 dark:text-green-400' : 'text-red-600 dark:text-red-400'}`}>
+          <span role="status" title={cmdState.msg} className={`line-clamp-2 text-xs font-medium ${cmdState.ok ? 'text-green-600 dark:text-green-400' : 'text-red-600 dark:text-red-400'}`}>
             {cmdState.msg}
           </span>
         ) : confirmCmd ? (
@@ -268,7 +280,7 @@ export function DeviceCard({ device, onEdit, onDelete }: DeviceCardProps) {
             </button>
           </>
         )}
-      </div>
+      </div>}
     </div>
   );
 }

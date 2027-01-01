@@ -14,6 +14,7 @@ from app.db.session import engine
 
 # Import necessario affinche' i modelli vengano registrati su Base.metadata.
 from app import models  # noqa: F401
+from app.models.metric import Metric
 
 logger = get_logger(__name__)
 
@@ -71,4 +72,7 @@ def init_db() -> None:
     # v0.7.0: metriche ventola CPU (sistemi passivi supportati con valori null).
     _ensure_column("metrics", "fan_rpm", "REAL")
     _ensure_column("metrics", "fan_mode", "VARCHAR(32)")
+    # create_all non aggiunge indici alle tabelle gia' esistenti.
+    for index in Metric.__table__.indexes:
+        index.create(bind=engine, checkfirst=True)
     logger.info("Schema database pronto.")

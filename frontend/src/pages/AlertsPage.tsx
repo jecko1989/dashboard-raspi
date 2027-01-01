@@ -1,5 +1,9 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
 import type { Alert } from '../types';
+import { StaleBanner } from '../components/StaleBanner';
+import { useDevices } from '../hooks/useDevices';
+import { usePolling } from '../hooks/usePolling';
 import { getAlerts } from '../services/api';
 import { formatDateTime } from '../utils/format';
 
@@ -11,22 +15,35 @@ const severityStyles: Record<string, string> = {
 
 // Pagina con l'elenco degli alert attivi.
 export function AlertsPage() {
-  const [alerts, setAlerts] = useState<Alert[]>([]);
-  const [loading, setLoading] = useState(true);
+  const { devices } = useDevices();
+  const [alerts, setAlerts] = useState<Alert[] | null>(null);
   const [error, setError] = useState<string | null>(null);
 
-  useEffect(() => {
-    getAlerts(true)
-      .then(setAlerts)
-      .catch((err) => setError((err as Error)?.message ?? 'Errore'))
-      .finally(() => setLoading(false));
+  const load = useCallback(async () => {
+    try {
+      setAlerts(await getAlerts(true));
+      setError(null);
+    } catch (err) {
+      setError((err as Error)?.message ?? 'Errore');
+    }
   }, []);
 
-  if (loading) return <p className="text-gray-500">Caricamento…</p>;
-  if (error) return <p className="text-red-600">Errore: {error}</p>;
+  useEffect(() => {
+    void load();
+  }, [load]);
+  usePolling(() => void load());
+
+  if (!alerts) {
+    return error ? (
+      <p className="text-red-600">Errore: {error}</p>
+    ) : (
+      <p className="text-gray-500">Caricamento…</p>
+    );
+  }
 
   return (
     <div>
+      <StaleBanner error={error} />
       <h1 className="mb-6 text-2xl font-bold">Alert attivi</h1>
       {alerts.length === 0 ? (
         <p className="text-sm text-gray-500">Nessun alert attivo. Tutto ok. ✅</p>
@@ -41,7 +58,10 @@ export function AlertsPage() {
             >
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <span className="break-words font-semibold text-gray-900 dark:text-gray-100">
-                  {a.type.toUpperCase()} · {a.device_id}
+                  {a.type.toUpperCase()} ·{' '}
+                  <Link to={`/devices/${a.device_id}`} className="hover:underline">
+                    {devices.find((d) => d.id === a.device_id)?.name ?? a.device_id}
+                  </Link>
                 </span>
                 <span className="text-xs uppercase text-gray-500">{a.severity}</span>
               </div>

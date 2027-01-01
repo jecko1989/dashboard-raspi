@@ -26,6 +26,8 @@ logger = get_logger(__name__)
 # Soglia (secondi) sotto la quale un alert di reboot resta "recente".
 REBOOT_ALERT_TTL_SECONDS = 3600
 
+_SEVERITY_ICONS = {"info": "ℹ️", "warning": "⚠️", "critical": "🔴"}
+
 
 def _active_alert(db: Session, device_id: str, alert_type: str) -> Alert | None:
     """Ritorna l'alert attivo (non risolto) di un certo tipo per il device."""
@@ -36,6 +38,12 @@ def _active_alert(db: Session, device_id: str, alert_type: str) -> Alert | None:
             Alert.is_resolved.is_(False),
         )
     ).first()
+
+
+def _notify(db: Session, device: Device, text: str) -> None:
+    """Prenota una notifica: `metrics_service` la accoda solo dopo il commit."""
+    if not device.alerts_muted:
+        db.info.setdefault("notifications", []).append(f"{text} — {device.name}")
 
 
 def raise_alert(
@@ -51,6 +59,7 @@ def raise_alert(
         return
     db.add(Alert(device_id=device.id, type=alert_type, severity=severity, message=message))
     db.add(Event(device_id=device.id, type="alert", message=message))
+    _notify(db, device, f"{_SEVERITY_ICONS.get(severity, '⚠️')} {message}")
     logger.info("Alert [%s] su %s: %s", alert_type, device.id, message)
 
 
@@ -62,6 +71,7 @@ def resolve_alert(db: Session, device: Device, alert_type: str) -> None:
     alert.is_resolved = True
     alert.resolved_at = datetime.now(timezone.utc)
     db.add(Event(device_id=device.id, type="alert", message=f"Risolto: {alert_type}"))
+    _notify(db, device, f"✅ Risolto: {alert.message}")
     logger.info("Alert [%s] risolto su %s.", alert_type, device.id)
 
 
@@ -125,6 +135,24 @@ def evaluate_offline_alert(db: Session, device: Device) -> None:
         resolve_alert(db, device, "offline")
     else:
         raise_alert(db, device, "offline", "critical", "Device offline")
+
+
+def evaluate_stale_metrics_alert(
+    db: Session, device: Device, max_age_seconds: float, reason: str
+) -> None:
+    """Segnala un device raggiungibile ma da cui non arrivano piu' metriche via SSH.
+
+    Senza questo alert risulterebbe "online" con valori vecchi (es. host key
+    cambiata dopo una reinstallazione, chiave rimossa, SSH bloccato).
+    """
+    last = device.last_metric_at
+    if last is None:  # mai configurato: lo segnala gia' la pagina del device
+        return
+    if last.tzinfo is None:  # SQLite restituisce datetime naive (UTC)
+        last = last.replace(tzinfo=timezone.utc)
+    if (datetime.now(timezone.utc) - last).total_seconds() > max_age_seconds:
+        # Colonna message String(512).
+        raise_alert(db, device, "ssh", "critical", f"Metriche ferme: {reason}"[:512])
 
 
 def detect_reboot(db: Session, device: Device, current: Metric) -> None:

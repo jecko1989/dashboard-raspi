@@ -56,7 +56,7 @@ export function formatLatency(ms: number | null | undefined): string {
 }
 
 /** Normalizza una stringa ISO dal backend (UTC naive, senza Z) aggiungendo 'Z'. */
-function toUtcIso(iso: string): string {
+export function toUtcIso(iso: string): string {
   return /Z|[+-]\d{2}:\d{2}$/.test(iso) ? iso : iso + 'Z';
 }
 
