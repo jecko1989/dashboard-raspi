@@ -13,6 +13,7 @@ from sqlalchemy.pool import StaticPool
 
 from app import models  # noqa: F401 - registra i modelli su Base.metadata
 from app.api.routes import auth as auth_routes
+from app.api.routes import commands as commands_routes
 from app.api.routes import shell as shell_routes
 from app.core.ratelimit import RateLimiter
 from app.core.security import create_access_token, hash_password
@@ -60,11 +61,18 @@ MUTATIONS = [
     ("post", "/api/devices/x/commands/reboot", {"confirm": True}),
     ("post", "/api/devices/x/commands/shutdown", {"confirm": True}),
     ("post", "/api/devices/x/commands/update", {"confirm": True}),
+    ("post", "/api/devices/x/services/ssh/start", {"confirm": True}),
+    ("post", "/api/devices/x/services/ssh/stop", {"confirm": True}),
+    ("post", "/api/devices/x/services/ssh/restart", {"confirm": True}),
+    ("post", "/api/devices/x/commands/tailscale", {"confirm": True, "exit_node": True}),
+    ("post", "/api/devices/x/commands/myst", {"confirm": True, "action": "stop"}),
+    ("post", "/api/devices/x/commands/fan", {"confirm": True, "mode": "pwm"}),
 ]
 
 
 @pytest.mark.parametrize(("method", "url", "body"), MUTATIONS)
-def test_mutations_require_admin(client, method, url, body):
+def test_mutations_require_admin(client, monkeypatch, method, url, body):
+    monkeypatch.setattr(commands_routes, "_limiter", RateLimiter(limit=10, window_seconds=60))
     kw = {"json": body} if body is not None else {}
     assert getattr(client, method)(url, headers=_auth("mortal"), **kw).status_code == 403
     assert getattr(client, method)(url, **kw).status_code == 401

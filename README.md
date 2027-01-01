@@ -348,7 +348,7 @@ Campi principali per ogni device:
 - **Separazione endpoint**: read-only (GET) separati dagli endpoint di comando.
 - **Conferma obbligatoria**: i comandi distruttivi richiedono `confirm: true` e una modale di conferma lato UI.
 - **Audit log**: ogni tentativo di comando viene registrato in `command_audit_logs`.
-- **Riavvio, spegnimento e aggiornamento pacchetti admin-only**: gli altri utenti non vedono i pulsanti e ricevono 403 dall'API.
+- **Comandi remoti admin-only** (riavvio, spegnimento, pacchetti, servizi, Tailscale, ventola, Mysterium): gli altri utenti non vedono i pulsanti e ricevono 403 dall'API.
 - **Shell web admin-only**: è l'unica eccezione all'allowlist — riservata agli admin, disattivabile con `SHELL_ENABLED=false`, con rate limit, limite sessioni, timeout e audit dedicato.
 - **Segreti via env**: JWT secret, password admin e path chiavi provengono sempre da `.env`.
 - **Svuotamento eventi admin-only**: `DELETE /api/events` (scope globale/luogo/device) consentito solo agli amministratori.
