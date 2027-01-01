@@ -1,6 +1,6 @@
 """Notifiche Telegram degli alert (facoltative).
 
-Attive solo se sono impostati sia `telegram_bot_token` sia `telegram_chat_id`.
+Attive solo se token del bot e chat id sono impostati (Impostazioni o `.env`).
 Gli alert vengono accodati dopo il commit e inviati a fine ciclo di monitoraggio:
 se Telegram non risponde restano in coda per il ciclo successivo.
 """
@@ -12,8 +12,10 @@ import urllib.error
 import urllib.request
 from collections import deque
 
-from app.core.config import get_settings
+from sqlalchemy.orm import Session
+
 from app.core.logging import get_logger
+from app.services.settings_service import telegram_credentials
 
 logger = get_logger(__name__)
 
@@ -29,22 +31,21 @@ class NotificationError(Exception):
     """Invio della notifica non riuscito (messaggio privo del token)."""
 
 
-def is_enabled() -> bool:
-    settings = get_settings()
-    return bool(settings.telegram_bot_token and settings.telegram_chat_id)
+def is_enabled(db: Session) -> bool:
+    return all(telegram_credentials(db))
 
 
-def send(text: str) -> None:
+def send(db: Session, text: str) -> None:
     """Invia subito un messaggio. Solleva NotificationError se non riesce."""
-    if not is_enabled():
+    token, chat_id = telegram_credentials(db)
+    if not (token and chat_id):
         raise NotificationError(
-            "Notifiche Telegram non configurate: imposta TELEGRAM_BOT_TOKEN e TELEGRAM_CHAT_ID."
+            "Notifiche Telegram non configurate: salva token del bot e chat id nelle Impostazioni."
         )
-    settings = get_settings()
     try:
         request = urllib.request.Request(
-            f"https://api.telegram.org/bot{settings.telegram_bot_token}/sendMessage",
-            data=json.dumps({"chat_id": settings.telegram_chat_id, "text": text}).encode(),
+            f"https://api.telegram.org/bot{token}/sendMessage",
+            data=json.dumps({"chat_id": chat_id, "text": text}).encode(),
             headers={"Content-Type": "application/json"},
         )
         with urllib.request.urlopen(request, timeout=_TIMEOUT):
@@ -56,19 +57,21 @@ def send(text: str) -> None:
         raise NotificationError(f"Telegram non raggiungibile ({type(exc).__name__})") from None
 
 
-def enqueue(messages: list[str]) -> None:
+def enqueue(db: Session, messages: list[str]) -> None:
     """Accoda i messaggi da inviare al prossimo `flush`."""
-    if is_enabled():
+    if messages and is_enabled(db):
         _queue.extend(messages)
 
 
-def flush() -> None:
+def flush(db: Session) -> None:
     """Invia i messaggi in coda; al primo errore si ferma e riprova al ciclo dopo."""
     with _flush_lock:
+        if _queue and not is_enabled(db):
+            _queue.clear()  # disattivate con messaggi in coda: non vanno inviati piu' tardi
         while _queue:
             batch = list(_queue)[:_BATCH]
             try:
-                send("\n".join(batch))
+                send(db, "\n".join(batch))
             except NotificationError as exc:
                 logger.warning("Notifiche in attesa (%d): %s", len(_queue), exc)
                 return

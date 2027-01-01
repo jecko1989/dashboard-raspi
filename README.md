@@ -361,21 +361,21 @@ Campi principali per ogni device:
 
 ### Storico metriche
 
-- `GET /api/devices/{id}/metrics/trend?hours=<h>`: medie a intervalli regolari (circa 300 punti) sulle ultime `h` ore; i periodi senza raccolte hanno valori nulli. Usato dalla sezione "Storico" (24 ore, 7 giorni, 30 giorni).
+- `GET /api/devices/{id}/metrics/trend?hours=<h>`: medie a intervalli regolari (circa 300 punti) sulle ultime `h` ore; i periodi senza raccolte hanno valori nulli. Usato dalla sezione "Storico" (24 ore, 7 giorni, 30 giorni), nascosta finché un admin non la attiva in Impostazioni → "Storico metriche". Le metriche vengono raccolte comunque.
 - `GET /api/devices/{id}/metrics/export.csv?limit=<n>`: le `n` righe più recenti (default e massimo `10000`).
 
 Le metriche più vecchie di 12 mesi vengono eliminate automaticamente.
 
 ### Notifiche Telegram (facoltative)
 
-Nuovi alert e alert risolti possono arrivare su Telegram. Sono disattivate finché non imposti entrambe le variabili nel `.env` e riavvii il backend:
+Nuovi alert e alert risolti possono arrivare su Telegram. Si configurano in Impostazioni → "Notifiche Telegram" (solo admin), senza riavvio. In alternativa si possono usare le variabili nel `.env`, valide finché non salvi dalla pagina:
 
-| Variabile | Descrizione |
-|-----------|-------------|
-| `TELEGRAM_BOT_TOKEN` | Token del bot creato con @BotFather |
-| `TELEGRAM_CHAT_ID` | Id della chat che riceve i messaggi (`message.chat.id` in `https://api.telegram.org/bot<TOKEN>/getUpdates`, dopo aver scritto al bot) |
+| Campo | Variabile `.env` | Descrizione |
+|-------|------------------|-------------|
+| Token del bot | `TELEGRAM_BOT_TOKEN` | Token del bot creato con @BotFather |
+| Chat id | `TELEGRAM_CHAT_ID` | Id della chat che riceve i messaggi (`message.chat.id` in `https://api.telegram.org/bot<TOKEN>/getUpdates`, dopo aver scritto al bot) |
 
-Per verificarle: Impostazioni → "Invia notifica di prova" (solo admin). I device con alert silenziati non inviano notifiche. Se Telegram non è raggiungibile l'invio viene ritentato al ciclo successivo. Se si ferma il Raspberry che ospita la dashboard non parte alcuna notifica: per quel caso serve un controllo esterno.
+Il token è salvato in chiaro nel database (proteggi anche i backup) e l'API non lo restituisce mai. Per verificare l'invio usa "Invia notifica di prova". I device con alert silenziati non inviano notifiche. Se Telegram non è raggiungibile l'invio viene ritentato al ciclo successivo. Se si ferma il Raspberry che ospita la dashboard non parte alcuna notifica: per quel caso serve un controllo esterno.
 
 ### Configurazione sudoers richiesta sui Raspberry
 

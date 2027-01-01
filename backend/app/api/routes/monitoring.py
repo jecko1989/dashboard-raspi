@@ -12,8 +12,14 @@ from app.api.deps import get_current_user, require_admin
 from app.db.session import get_db
 from app.models.user import User
 from app.schemas.device import DeviceRead
-from app.schemas.settings import ThresholdsRead, ThresholdsUpdate
-from app.services import device_service, metrics_service, notification_service
+from app.schemas.settings import (
+    HistorySettings,
+    TelegramSettingsRead,
+    TelegramSettingsUpdate,
+    ThresholdsRead,
+    ThresholdsUpdate,
+)
+from app.services import device_service, metrics_service, notification_service, settings_service
 from app.services.config_loader import load_devices_config, update_thresholds_in_config
 
 router = APIRouter(tags=["monitoring"])
@@ -92,11 +98,52 @@ def update_thresholds(
     return ThresholdsRead.model_validate(config.thresholds.model_dump())
 
 
+@router.get("/settings/history", response_model=HistorySettings)
+def get_history_settings(db: Session = Depends(get_db)) -> HistorySettings:
+    """Indica se mostrare la sezione "Storico" nel dettaglio device."""
+    return HistorySettings(enabled=settings_service.history_enabled(db))
+
+
+@router.put(
+    "/settings/history", response_model=HistorySettings, dependencies=[Depends(require_admin)]
+)
+def update_history_settings(
+    body: HistorySettings, db: Session = Depends(get_db)
+) -> HistorySettings:
+    """Mostra o nasconde lo storico per tutti gli utenti (solo admin)."""
+    settings_service.set_history_enabled(db, body.enabled)
+    return body
+
+
+@router.get(
+    "/settings/notifications",
+    response_model=TelegramSettingsRead,
+    dependencies=[Depends(require_admin)],
+)
+def get_telegram_settings(db: Session = Depends(get_db)) -> TelegramSettingsRead:
+    """Stato delle notifiche Telegram, senza il token (solo admin)."""
+    token, chat_id = settings_service.telegram_credentials(db)
+    return TelegramSettingsRead(token_set=bool(token), chat_id=chat_id)
+
+
+@router.put(
+    "/settings/notifications",
+    response_model=TelegramSettingsRead,
+    dependencies=[Depends(require_admin)],
+)
+def update_telegram_settings(
+    body: TelegramSettingsUpdate, db: Session = Depends(get_db)
+) -> TelegramSettingsRead:
+    """Salva token del bot e chat id (solo admin)."""
+    settings_service.set_telegram_credentials(db, body.bot_token, body.chat_id)
+    return get_telegram_settings(db)
+
+
 @router.post("/settings/notifications/test", dependencies=[Depends(require_admin)])
-def test_notification() -> dict[str, str]:
+def test_notification(db: Session = Depends(get_db)) -> dict[str, str]:
     """Invia una notifica Telegram di prova (solo admin)."""
     try:
-        notification_service.send("✅ Notifica di prova da Raspberry Dashboard")
+        notification_service.send(db, "✅ Notifica di prova da Raspberry Dashboard")
     except notification_service.NotificationError as exc:
         raise HTTPException(status.HTTP_502_BAD_GATEWAY, detail=str(exc)) from exc
     return {"status": "ok"}

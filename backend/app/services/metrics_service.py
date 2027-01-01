@@ -136,7 +136,7 @@ def check_and_collect(db: Session, device: Device, config: DevicesConfig) -> Non
 def _commit(db: Session) -> None:
     """Salva e solo dopo accoda le notifiche degli alert appena salvati."""
     db.commit()
-    notification_service.enqueue(db.info.pop("notifications", []))
+    notification_service.enqueue(db, db.info.pop("notifications", []))
 
 
 def _check_and_collect(db: Session, device: Device, config: DevicesConfig) -> None:
@@ -197,7 +197,7 @@ def run_collection_cycle(db: Session) -> None:
         except Exception:  # pragma: no cover - difensivo per singolo device
             logger.exception("Errore nel monitoraggio del device %s.", device_id)
             db.rollback()
-    notification_service.flush()
+    notification_service.flush(db)
 
 
 def purge_old_metrics(db: Session) -> None:

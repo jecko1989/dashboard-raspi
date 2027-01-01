@@ -67,6 +67,9 @@ MUTATIONS = [
     ("post", "/api/devices/x/commands/tailscale", {"confirm": True, "exit_node": True}),
     ("post", "/api/devices/x/commands/myst", {"confirm": True, "action": "stop"}),
     ("post", "/api/devices/x/commands/fan", {"confirm": True, "mode": "pwm"}),
+    ("put", "/api/settings/history", {"enabled": True}),
+    ("get", "/api/settings/notifications", None),
+    ("put", "/api/settings/notifications", {"chat_id": "42"}),
 ]
 
 
@@ -78,6 +81,25 @@ def test_mutations_require_admin(client, monkeypatch, method, url, body):
     assert getattr(client, method)(url, **kw).status_code == 401
     # l'admin supera il controllo (poi puo' fallire per validazione/404, ma non 401/403)
     assert getattr(client, method)(url, headers=_auth("boss"), **kw).status_code not in (401, 403)
+
+
+def test_history_is_off_until_an_admin_enables_it(client):
+    url = "/api/settings/history"
+    assert client.get(url, headers=_auth("mortal")).json() == {"enabled": False}
+    client.put(url, headers=_auth("boss"), json={"enabled": True})
+    assert client.get(url, headers=_auth("mortal")).json() == {"enabled": True}
+
+
+def test_telegram_settings_never_return_the_token(client):
+    url, boss = "/api/settings/notifications", _auth("boss")
+    token = "123456:" + "A" * 35
+    saved = client.put(url, headers=boss, json={"bot_token": f" {token} ", "chat_id": "-10042"})
+    assert saved.json() == {"token_set": True, "chat_id": "-10042"}
+    assert token not in client.get(url, headers=boss).text
+    for bad in ({"bot_token": "123:x/../y", "chat_id": "1"}, {"chat_id": "non valido"}):
+        assert client.put(url, headers=boss, json=bad).status_code == 422
+    client.put(url, headers=boss, json={"bot_token": "", "chat_id": ""})
+    assert client.get(url, headers=boss).json() == {"token_set": False, "chat_id": ""}
 
 
 def test_login_ok_and_wrong_password(client):

@@ -18,7 +18,13 @@ from app.models.alert import Alert
 from app.models.device import Device
 from app.models.luogo import Luogo
 from app.models.metric import Metric
-from app.services import config_loader, device_service, metrics_service, notification_service
+from app.services import (
+    config_loader,
+    device_service,
+    metrics_service,
+    notification_service,
+    settings_service,
+)
 from app.services.config_loader import DevicesConfig
 from app.ssh.client import SSHError, SSHResult
 
@@ -190,7 +196,7 @@ def test_notifies_alert_once_and_its_resolution(db, monkeypatch, telegram):
     sent, _ = telegram
     for error in (SSHError("chiave rifiutata"), SSHError("chiave rifiutata"), None):
         _run(db, monkeypatch, ssh=error)
-        notification_service.flush()
+        notification_service.flush(db)
     assert sent == [
         "🔴 Metriche ferme: chiave rifiutata — Pi 1",
         "✅ Risolto: Metriche ferme: chiave rifiutata — Pi 1",
@@ -206,24 +212,35 @@ def test_muted_device_does_not_notify(db, monkeypatch, telegram):
     assert not notification_service._queue
 
 
-def test_failed_send_is_retried_and_never_leaks_the_token(telegram, caplog):
+def test_failed_send_is_retried_and_never_leaks_the_token(db, telegram, caplog):
     sent, broken = telegram
-    notification_service.enqueue(["primo", "secondo"])
+    notification_service.enqueue(db, ["primo", "secondo"])
     broken.append(True)
-    notification_service.flush()
+    notification_service.flush(db)
     assert sent == [] and "SEGRETO" not in caplog.text
     broken.clear()
-    notification_service.flush()
-    notification_service.flush()
+    notification_service.flush(db)
+    notification_service.flush(db)
     assert sent == ["primo\nsecondo"]
 
 
-def test_notifications_are_off_by_default(monkeypatch):
+def test_notifications_are_off_by_default(db, monkeypatch):
     monkeypatch.setattr(get_settings(), "telegram_bot_token", "")
-    notification_service.enqueue(["x"])
+    notification_service.enqueue(db, ["x"])
     assert not notification_service._queue
     with pytest.raises(notification_service.NotificationError, match="non configurate"):
-        notification_service.send("x")
+        notification_service.send(db, "x")
+
+
+def test_saved_credentials_override_env_and_disabling_drops_the_queue(db, telegram):
+    sent, _ = telegram
+    settings_service.set_telegram_credentials(db, "999:NUOVO", "7")
+    settings_service.set_telegram_credentials(db, None, "8")  # token invariato
+    assert settings_service.telegram_credentials(db) == ("999:NUOVO", "8")
+    notification_service.enqueue(db, ["vecchio"])
+    settings_service.set_telegram_credentials(db, "", "")  # vince sul .env, ancora impostato
+    notification_service.flush(db)
+    assert sent == [] and not notification_service._queue
 
 
 def test_saved_alert_is_notified_even_if_collection_then_crashes(db, monkeypatch, telegram):
