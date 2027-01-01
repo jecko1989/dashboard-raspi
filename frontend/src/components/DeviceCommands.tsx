@@ -457,10 +457,12 @@ export function DeviceCommands({
   };
   const parsedFanRpm = Number.parseInt(fanRpm, 10);
   const canApplyFan = fanMode === 'pwm' || (Number.isFinite(parsedFanRpm) && parsedFanRpm >= 300 && parsedFanRpm <= 9000);
-  const hasTailscale = installedServices.has('tailscaled.service');
+  // Tutti i comandi sono riservati agli admin (403 dall'API per gli altri).
+  const hasTailscale = isAdmin && installedServices.has('tailscaled.service');
   const hasMyst =
-    installedServices.has('mysterium-node.service') ||
-    installedServices.has('myst.service');
+    isAdmin &&
+    (installedServices.has('mysterium-node.service') ||
+      installedServices.has('myst.service'));
   const isRunningTailscale = (
     exitNode: boolean,
     routes: boolean,
@@ -576,6 +578,13 @@ export function DeviceCommands({
       {renderRunning('top')}
       {renderResult('top')}
 
+      {!isAdmin && (
+        <p className="text-sm text-gray-500 dark:text-gray-400">
+          I comandi remoti sono riservati agli amministratori.
+        </p>
+      )}
+
+      {isAdmin && (
       <div>
         <h3 className="mb-2 text-sm font-semibold text-gray-600 dark:text-gray-300">
           Ventola CPU
@@ -630,6 +639,7 @@ export function DeviceCommands({
           </p>
         )}
       </div>
+      )}
 
       {renderRunning('fan')}
       {renderResult('fan')}

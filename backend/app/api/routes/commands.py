@@ -147,7 +147,7 @@ def start_service(
     service_name: str,
     body: CommandRequest,
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(require_admin),
 ):
     device = _require_device(db, device_id)
     _require_confirm(body)
@@ -164,7 +164,7 @@ def stop_service(
     service_name: str,
     body: CommandRequest,
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(require_admin),
 ):
     device = _require_device(db, device_id)
     _require_confirm(body)
@@ -181,7 +181,7 @@ def restart_service(
     service_name: str,
     body: CommandRequest,
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(require_admin),
 ):
     device = _require_device(db, device_id)
     _require_confirm(body)
@@ -197,7 +197,7 @@ def tailscale_advertise(
     device_id: str,
     body: TailscaleAdvertiseRequest,
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(require_admin),
 ):
     """Annuncia exit node e/o subnet route su Tailscale (un singolo comando)."""
     device = _require_device(db, device_id)
@@ -223,7 +223,7 @@ def myst_control(
     device_id: str,
     body: MystRequest,
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(require_admin),
 ):
     """Avvia o arresta il nodo Mysterium (myst) sul device."""
     device = _require_device(db, device_id)
@@ -243,7 +243,7 @@ def fan_control(
     device_id: str,
     body: FanControlRequest,
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(require_admin),
 ):
     """Imposta la modalita' della ventola CPU (PWM automatico o fixed)."""
     device = _require_device(db, device_id)

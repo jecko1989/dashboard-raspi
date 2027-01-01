@@ -314,7 +314,7 @@ export function DeviceServicesPanel({
           </div>
         ) : (
           <p className="mt-2 text-xs text-gray-500 dark:text-gray-400">
-            Solo admin possono modificare la lista dei servizi monitorati.
+            Solo gli admin possono avviare, fermare o modificare i servizi monitorati.
           </p>
         )}
       </div>
@@ -324,9 +324,9 @@ export function DeviceServicesPanel({
       ) : (
         <ServiceStatusTable
           services={services}
-          onStart={startService}
-          onStop={stopService}
-          onRestart={restartService}
+          onStart={isAdmin ? startService : undefined}
+          onStop={isAdmin ? stopService : undefined}
+          onRestart={isAdmin ? restartService : undefined}
           onViewLogs={viewLogs}
           onRemove={isAdmin ? requestRemoveService : undefined}
         />

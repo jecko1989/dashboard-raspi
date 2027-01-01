@@ -17,7 +17,7 @@ Dashboard per monitorare e gestire piu Raspberry Pi (organizzati in "luoghi", es
 - **SSH solo a chiave**: niente password SSH. Le chiavi risiedono in `secrets/ssh` (gitignored, mount read-only in Docker).
 - **Separazione endpoint**: `health` e `auth` pubblici; `read`, `monitoring`, `commands` e `ssh-keys` protetti da JWT (`get_current_user`). La shell WebSocket non usa l'header Bearer: il JWT arriva nei sotto-protocolli (`Sec-WebSocket-Protocol: bearer, <jwt>`), mai nell'URL perché finirebbe nei log, ed è validato in `shell_service.authenticate_token` (richiede admin).
 - **Endpoint comandi**: richiedono `confirm=true`, applicano rate limit per IP e passano da `command_service.run_command` con audit in `command_audit_logs` (`pending`, `success`, `error`, `denied`).
-- **Azioni sensibili**: reboot/shutdown, aggiornamento pacchetti, backup/restore Mysterium, generazione chiavi SSH e shell web sono consentiti solo ad admin.
+- **Azioni sensibili**: tutti i comandi remoti (reboot/shutdown, pacchetti, servizi, Tailscale, ventola, Mysterium e relativo backup/restore), generazione chiavi SSH e shell web sono consentiti solo ad admin.
 - **Cambio password**: `POST /auth/change-password` richiede verifica della vecchia password prima di aggiornare (bcrypt); disponibile a tutti gli utenti autenticati.
 
 ## Convenzioni del progetto
