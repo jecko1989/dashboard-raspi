@@ -4,6 +4,13 @@
 
 ### Features
 
+* **frontend:** sezione "Storico" nel dettaglio device con intervallo 24 ore / 7 giorni / 30 giorni — nuovo endpoint `GET /api/devices/{id}/metrics/trend?hours=` con medie lato server; i periodi offline restano visibili come buchi
+* **alerts:** notifiche Telegram facoltative per alert nuovi e risolti (`TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID`), con pulsante di prova nelle Impostazioni
+* **alerts:** nuovo alert `ssh` quando un device e' raggiungibile ma non invia piu' metriche — prima restava "online" con valori vecchi e senza avvisi
+* **frontend:** overview, luogo, dettaglio device e alert si aggiornano da soli ogni 60s e al ritorno sulla scheda; se l'aggiornamento fallisce i dati restano visibili con un avviso
+* **commands:** `reboot`, `shutdown` e aggiornamento pacchetti riservati agli admin (403 per gli altri utenti, pulsanti nascosti)
+* **metrics:** le metriche piu' vecchie di 12 mesi vengono eliminate automaticamente
+* **ci:** workflow `ci.yml` con test backend, test e build frontend su PR e push
 * **frontend:** "Ultima volta online" al posto dell'uptime quando un device non e' raggiungibile — `DeviceCard` e `DeviceDetails` mostrano `formatDateTime(device.last_metric_at)` invece dell'uptime quando `is_online` e' `false` (riusa il campo esistente, aggiornato solo dopo una raccolta metriche riuscita)
 * **backend:** selezione automatica del canale ventola/temperatura su device con piu' sensori hwmon (desktop multi-fan) — `fan_rpm`/`fan_mode` preferiscono il canale con RPM > 0 misurato ora invece del primo trovato; `dashboard-fan-control.sh` supporta un override esplicito (`/etc/default/dashboard-fan-control` con `PWM_CHIP_NAME`/`PWM_CHANNEL_INDEX`/`PWM_TEMP_SEL`) per i chip Super I/O desktop con piu' header ventola, dove l'auto-detect non puo' sapere quale sia collegato alla CPU (vedi `docs/DEPLOYMENT.md`)
 * **frontend:** `LuogoSection` supporta `renderMode: 'inline'` — la pagina Overview usa un'unica griglia condivisa tra tutti i luoghi invece di una griglia per luogo, cosi' i luoghi con un solo device possono affiancarsi nella stessa riga invece di occupare una riga intera a testa
@@ -45,6 +52,16 @@
 
 ### Fix
 
+* **config:** un `devices.yaml` mancante o vuoto all'avvio non cancella piu' device, metriche, eventi e audit dal DB; la riscrittura del file e' ora atomica e protetta da lock
+* **ssh:** un comando di lettura senza risposta non blocca piu' per sempre il monitoraggio di tutti i device; corretto anche il blocco con output molto grandi
+* **commands:** `reboot`/`shutdown` verso un device irraggiungibile risultavano riusciti, mentre una disconnessione dopo l'invio risultava un errore
+* **frontend:** le azioni rapide nella `DeviceCard` mostravano esito positivo anche quando il comando falliva sul device
+* **metrics:** l'export CSV conteneva le 1000 righe piu' vecchie invece delle piu' recenti (limite portato a 10000)
+* **myst:** il ripristino di un backup non blocca piu' l'intera API e si interrompe se il nodo non si ferma
+* **alerts:** l'alert offline rispetta sempre il numero di fallimenti configurato, anche per i device appena creati
+* **performance:** indice `(device_id, collected_at)` sulle metriche; stato dei servizi letto con una sola connessione SSH; il ciclo di raccolta non esegue piu' comandi inutili
+* **security:** il JWT della shell web non passa piu' nell'URL (finiva nei log di nginx e uvicorn)
+* **dependencies:** `python-jose` sostituito con `PyJWT`; aggiornati FastAPI/Starlette, `python-multipart`, `pytest` e dipendenze npm (0 vulnerabilita' in `npm audit`)
 * **commands:** `update_upgrade` ora esegue `apt-get -y upgrade` con `DEBIAN_FRONTEND=noninteractive` — senza, una domanda debconf (es. charset console-setup o layout tastiera durante la configurazione di pacchetti come `console-setup`/`keyboard-configuration`) restava in attesa di un input che non arriva mai su una sessione SSH non interattiva, bloccando il lock dpkg a tempo indeterminato (il processo restava orfano se la sessione SSH si chiudeva). Richiede una nuova regola sudoers `env_keep` scoped al solo comando di upgrade (vedi README.md)
 * **deploy:** `dashboard-fan-control.sh` non assume piu' che l'interfaccia hwmon PWM sia sempre disponibile — rileva quella presente sul device: hwmon se esiste (fan nativa Raspberry Pi 5, o Pi4 con Raspberry Pi OS e `dtoverlay=pwm-fan`), altrimenti fallback su `/sys/class/pwm` (Pi4 con Ubuntu, il cui pacchetto firmware non include l'overlay `pwm-fan` ma solo `pwm.dtbo`). La modalita' fissa funziona su entrambe le interfacce; la modalita' automatica resta disponibile solo dove c'e' hwmon nativo, altrimenti il comando risponde con un errore esplicito invece di un comportamento silenzioso
 * **nginx:** aumentati i timeout del proxy verso il backend (`proxy_read_timeout`/`proxy_send_timeout` a 600s, sia in config Docker sia native) — i comandi di aggiornamento pacchetti (`apt-get update`/`upgrade`) su device lenti (es. Raspberry Pi 4) possono superare abbondantemente il minuto pur restando sincroni lato backend, causando altrimenti un 504
