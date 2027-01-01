@@ -348,6 +348,7 @@ Campi principali per ogni device:
 - **Separazione endpoint**: read-only (GET) separati dagli endpoint di comando.
 - **Conferma obbligatoria**: i comandi distruttivi richiedono `confirm: true` e una modale di conferma lato UI.
 - **Audit log**: ogni tentativo di comando viene registrato in `command_audit_logs`.
+- **Riavvio, spegnimento e aggiornamento pacchetti admin-only**: gli altri utenti non vedono i pulsanti e ricevono 403 dall'API.
 - **Shell web admin-only**: è l'unica eccezione all'allowlist — riservata agli admin, disattivabile con `SHELL_ENABLED=false`, con rate limit, limite sessioni, timeout e audit dedicato.
 - **Segreti via env**: JWT secret, password admin e path chiavi provengono sempre da `.env`.
 - **Svuotamento eventi admin-only**: `DELETE /api/events` (scope globale/luogo/device) consentito solo agli amministratori.
@@ -357,6 +358,24 @@ Campi principali per ogni device:
 - `GET /api/events?limit=<n>&device_id=<id>&luogo_id=<id>&since_hours=<h>`
 - `GET /api/events/count?device_id=<id>&luogo_id=<id>&since_hours=<h>` (default `24`)
 - `DELETE /api/events?device_id=<id>&luogo_id=<id>` (admin-only)
+
+### Storico metriche
+
+- `GET /api/devices/{id}/metrics/trend?hours=<h>`: medie a intervalli regolari (circa 300 punti) sulle ultime `h` ore; i periodi senza raccolte hanno valori nulli. Usato dalla sezione "Storico" (24 ore, 7 giorni, 30 giorni).
+- `GET /api/devices/{id}/metrics/export.csv?limit=<n>`: le `n` righe più recenti (default e massimo `10000`).
+
+Le metriche più vecchie di 12 mesi vengono eliminate automaticamente.
+
+### Notifiche Telegram (facoltative)
+
+Nuovi alert e alert risolti possono arrivare su Telegram. Sono disattivate finché non imposti entrambe le variabili nel `.env` e riavvii il backend:
+
+| Variabile | Descrizione |
+|-----------|-------------|
+| `TELEGRAM_BOT_TOKEN` | Token del bot creato con @BotFather |
+| `TELEGRAM_CHAT_ID` | Id della chat che riceve i messaggi (`message.chat.id` in `https://api.telegram.org/bot<TOKEN>/getUpdates`, dopo aver scritto al bot) |
+
+Per verificarle: Impostazioni → "Invia notifica di prova" (solo admin). I device con alert silenziati non inviano notifiche. Se Telegram non è raggiungibile l'invio viene ritentato al ciclo successivo. Se si ferma il Raspberry che ospita la dashboard non parte alcuna notifica: per quel caso serve un controllo esterno.
 
 ### Configurazione sudoers richiesta sui Raspberry
 
@@ -451,8 +470,8 @@ sudo -n -l -U pi | grep dashboard-fan-control
 
 Dal dettaglio device, un utente admin può aprire una shell interattiva sul Raspberry direttamente dal browser (xterm.js via WebSocket → SSH PTY).
 
-- **Endpoint**: `WS /api/ws/devices/{id}/shell?token=<JWT>&cols=<n>&rows=<n>`
-- **Autenticazione**: JWT in query string (i WebSocket browser non inviano header `Authorization`); l'accesso richiede `is_admin`.
+- **Endpoint**: `WS /api/ws/devices/{id}/shell?cols=<n>&rows=<n>`
+- **Autenticazione**: JWT nei sotto-protocolli WebSocket (`Sec-WebSocket-Protocol: bearer, <JWT>`), perché i WebSocket del browser non inviano l'header `Authorization`. Non è accettato nell'URL, che finirebbe in chiaro nei log; l'accesso richiede `is_admin`.
 - **Protocollo**: il client invia JSON `{"type":"input","data":"…"}` e `{"type":"resize","cols":n,"rows":n}`; il server risponde con frame binari (output terminale).
 
 ### Variabili d'ambiente
