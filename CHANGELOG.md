@@ -5,7 +5,8 @@
 ### Features
 
 * **frontend:** sezione "Storico" nel dettaglio device con intervallo 24 ore / 7 giorni / 30 giorni — nuovo endpoint `GET /api/devices/{id}/metrics/trend?hours=` con medie lato server; i periodi offline restano visibili come buchi
-* **alerts:** notifiche Telegram facoltative per alert nuovi e risolti (`TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID`), con pulsante di prova nelle Impostazioni
+* **settings:** la sezione "Storico" si attiva dalle Impostazioni (solo admin, disattivata di default)
+* **alerts:** notifiche Telegram facoltative per alert nuovi e risolti (`TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID`), configurabili dalle Impostazioni (solo admin) o dal `.env`, con pulsante di prova
 * **alerts:** nuovo alert `ssh` quando un device e' raggiungibile ma non invia piu' metriche — prima restava "online" con valori vecchi e senza avvisi
 * **frontend:** overview, luogo, dettaglio device e alert si aggiornano da soli ogni 60s e al ritorno sulla scheda; se l'aggiornamento fallisce i dati restano visibili con un avviso
 * **commands:** tutti i comandi remoti (riavvio, spegnimento, pacchetti, servizi, Tailscale, ventola, Mysterium) riservati agli admin (403 per gli altri utenti, pulsanti nascosti)

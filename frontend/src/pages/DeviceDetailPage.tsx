@@ -5,6 +5,7 @@ import {
   getDevice,
   getLatestMetric,
   getMetricHistory,
+  getHistoryEnabled,
   checkDevice,
   deleteDevice,
   downloadMetricsCsv,
@@ -157,11 +158,16 @@ export function DeviceDetailPage() {
   const [device, setDevice] = useState<Device | null>(null);
   const [metric, setMetric] = useState<Metric | null>(null);
   const [history, setHistory] = useState<Metric[]>([]);
+  const [historyEnabled, setHistoryEnabled] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [checking, setChecking] = useState(false);
   const [editing, setEditing] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [deletingBusy, setDeletingBusy] = useState(false);
+
+  useEffect(() => {
+    getHistoryEnabled().then(setHistoryEnabled).catch(() => setHistoryEnabled(false));
+  }, []);
 
   const load = useCallback(async () => {
     if (!deviceId) return;
@@ -304,7 +310,7 @@ export function DeviceDetailPage() {
         </section>
       </div>
 
-      <DeviceHistory deviceId={device.id} series={metricTrends} />
+      {historyEnabled && <DeviceHistory deviceId={device.id} series={metricTrends} />}
 
       <section className="grid grid-cols-1 gap-6 xl:grid-cols-2">
         <div>

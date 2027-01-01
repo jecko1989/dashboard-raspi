@@ -13,6 +13,7 @@ import type {
   MetricTrendPoint,
   Thresholds,
   ThresholdsUpdatePayload,
+  TelegramSettings,
   ServiceStatus,
   ServiceLogs,
   DeviceServicesRead,
@@ -233,6 +234,30 @@ export async function updateThresholds(
   payload: ThresholdsUpdatePayload,
 ): Promise<Thresholds> {
   const { data } = await api.put<Thresholds>('/settings/thresholds', payload);
+  return data;
+}
+
+// Visibilita' della sezione "Storico" nel dettaglio device (modifica solo admin).
+export async function getHistoryEnabled(): Promise<boolean> {
+  const { data } = await api.get<{ enabled: boolean }>('/settings/history');
+  return data.enabled;
+}
+
+export async function updateHistoryEnabled(enabled: boolean): Promise<void> {
+  await api.put('/settings/history', { enabled });
+}
+
+export async function getTelegramSettings(): Promise<TelegramSettings> {
+  const { data } = await api.get<TelegramSettings>('/settings/notifications');
+  return data;
+}
+
+// Senza `bot_token` il token attuale resta invariato; stringa vuota lo rimuove.
+export async function updateTelegramSettings(payload: {
+  bot_token?: string;
+  chat_id: string;
+}): Promise<TelegramSettings> {
+  const { data } = await api.put<TelegramSettings>('/settings/notifications', payload);
   return data;
 }
 

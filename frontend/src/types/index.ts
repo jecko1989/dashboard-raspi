@@ -152,6 +152,12 @@ export interface ThresholdsUpdatePayload {
   offline_after_failures: number;
 }
 
+export interface TelegramSettings {
+  // Il token non arriva mai dal backend: si sa solo se e' impostato.
+  token_set: boolean;
+  chat_id: string;
+}
+
 export interface CommandResult {
   device_id: string;
   command: string;
