@@ -93,6 +93,18 @@ export interface Metric {
   kernel: string | null;
 }
 
+// Punto dello storico: media in un intervallo (null = nessuna raccolta).
+export type MetricTrendPoint = Pick<
+  Metric,
+  | 'collected_at'
+  | 'cpu_percent'
+  | 'ram_percent'
+  | 'disk_percent'
+  | 'temperature_celsius'
+  | 'load_average_1m'
+  | 'fan_rpm'
+>;
+
 export interface ServiceStatus {
   name: string;
   active: boolean;

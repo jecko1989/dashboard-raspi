@@ -22,3 +22,15 @@ class MetricRead(BaseModel):
     fan_mode: str | None = None
     os_version: str | None = None
     kernel: str | None = None
+
+
+class MetricTrendPoint(BaseModel):
+    """Media delle metriche in un intervallo di tempo (None = nessuna raccolta)."""
+
+    collected_at: datetime
+    cpu_percent: float | None = None
+    ram_percent: float | None = None
+    disk_percent: float | None = None
+    temperature_celsius: float | None = None
+    load_average_1m: float | None = None
+    fan_rpm: float | None = None

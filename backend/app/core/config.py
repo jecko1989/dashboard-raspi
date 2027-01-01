@@ -58,6 +58,10 @@ class Settings(BaseSettings):
     # Scheduler
     metrics_interval_seconds: int = Field(default=60)
 
+    # Notifiche Telegram degli alert: attive solo se entrambi i valori sono impostati.
+    telegram_bot_token: str = Field(default="")
+    telegram_chat_id: str = Field(default="")
+
     # Rate limiting endpoint di comando (richieste al minuto per client IP).
     command_rate_limit_per_minute: int = Field(default=10)
 

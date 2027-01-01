@@ -5,7 +5,10 @@ e ritorna strutture Pydantic tipizzate.
 """
 from __future__ import annotations
 
+import functools
 import os
+import shutil
+import threading
 from pathlib import Path
 
 import yaml
@@ -15,6 +18,19 @@ from app.core.config import get_settings
 from app.core.logging import get_logger
 
 logger = get_logger(__name__)
+
+# Ogni modifica e' un ciclo leggi-modifica-riscrivi dell'intero file: senza lock
+# due richieste concorrenti si sovrascriverebbero a vicenda.
+_config_lock = threading.Lock()
+
+
+def _with_config_lock(func):
+    @functools.wraps(func)
+    def wrapper(*args, **kwargs):
+        with _config_lock:
+            return func(*args, **kwargs)
+
+    return wrapper
 
 
 class SSHConfig(BaseModel):
@@ -146,14 +162,26 @@ def _read_raw(path: str | None = None) -> tuple[Path, dict]:
 
 
 def _write_raw(config_path: Path, data: dict) -> None:
-    """Serializza e riscrive l'intero file YAML (i commenti non sono preservati)."""
+    """Serializza e riscrive l'intero file YAML (i commenti non sono preservati).
+
+    Scrittura atomica (file temporaneo + rename): un'interruzione a meta' non puo'
+    lasciare un `devices.yaml` troncato, che al riavvio farebbe sparire i device.
+    """
     serialized = yaml.safe_dump(
         data,
         sort_keys=False,
         allow_unicode=True,
         default_flow_style=False,
     )
-    config_path.write_text(serialized, encoding="utf-8")
+    target = config_path.resolve()  # segue un eventuale symlink invece di sostituirlo
+    tmp = target.with_name(f"{target.name}.tmp")
+    with tmp.open("w", encoding="utf-8") as fh:
+        fh.write(serialized)
+        fh.flush()
+        os.fsync(fh.fileno())
+    if target.exists():
+        shutil.copymode(target, tmp)
+    os.replace(tmp, target)
 
 
 def _luoghi(data: dict) -> list:
@@ -167,6 +195,7 @@ def _luoghi(data: dict) -> list:
     return luoghi
 
 
+@_with_config_lock
 def update_thresholds_in_config(thresholds: dict, path: str | None = None) -> None:
     """Aggiorna le soglie globali nella config YAML."""
     config_path, data = _read_raw(path)
@@ -175,6 +204,7 @@ def update_thresholds_in_config(thresholds: dict, path: str | None = None) -> No
     logger.info("Soglie globali aggiornate nella config.")
 
 
+@_with_config_lock
 def append_device_to_config(
     luogo_id: str, device: dict, path: str | None = None
 ) -> None:
@@ -206,6 +236,7 @@ def append_device_to_config(
     raise KeyError(luogo_id)
 
 
+@_with_config_lock
 def update_device_in_config(
     device_id: str, new_device: dict, target_luogo_id: str, path: str | None = None
 ) -> None:
@@ -248,6 +279,7 @@ def update_device_in_config(
     raise KeyError(target_luogo_id)
 
 
+@_with_config_lock
 def remove_device_from_config(device_id: str, path: str | None = None) -> None:
     """Rimuove un device dalla config. Solleva `KeyError` se non trovato."""
     config_path, data = _read_raw(path)
@@ -266,6 +298,7 @@ def remove_device_from_config(device_id: str, path: str | None = None) -> None:
     raise KeyError(device_id)
 
 
+@_with_config_lock
 def add_service_to_device_in_config(
     device_id: str, service_name: str, path: str | None = None
 ) -> list[str]:
@@ -299,6 +332,7 @@ def add_service_to_device_in_config(
     raise KeyError(device_id)
 
 
+@_with_config_lock
 def remove_service_from_device_in_config(
     device_id: str, service_name: str, path: str | None = None
 ) -> list[str]:
@@ -332,6 +366,7 @@ def remove_service_from_device_in_config(
     raise KeyError(device_id)
 
 
+@_with_config_lock
 def add_luogo_to_config(luogo: dict, path: str | None = None) -> None:
     """Aggiunge un nuovo luogo alla config."""
     config_path, data = _read_raw(path)
@@ -341,6 +376,7 @@ def add_luogo_to_config(luogo: dict, path: str | None = None) -> None:
     logger.info("Luogo '%s' aggiunto alla config.", luogo.get("id"))
 
 
+@_with_config_lock
 def update_luogo_in_config(
     luogo_id: str, updates: dict, path: str | None = None
 ) -> None:
@@ -358,6 +394,7 @@ def update_luogo_in_config(
     raise KeyError(luogo_id)
 
 
+@_with_config_lock
 def remove_luogo_from_config(luogo_id: str, path: str | None = None) -> None:
     """Rimuove un luogo dalla config. Solleva `KeyError` se non trovato."""
     config_path, data = _read_raw(path)

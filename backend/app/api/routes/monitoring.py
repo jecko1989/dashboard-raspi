@@ -8,12 +8,12 @@ from __future__ import annotations
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
 
-from app.api.deps import get_current_user
+from app.api.deps import get_current_user, require_admin
 from app.db.session import get_db
 from app.models.user import User
 from app.schemas.device import DeviceRead
 from app.schemas.settings import ThresholdsRead, ThresholdsUpdate
-from app.services import device_service, metrics_service
+from app.services import device_service, metrics_service, notification_service
 from app.services.config_loader import load_devices_config, update_thresholds_in_config
 
 router = APIRouter(tags=["monitoring"])
@@ -90,3 +90,13 @@ def update_thresholds(
     update_thresholds_in_config(body.model_dump())
     config = load_devices_config()
     return ThresholdsRead.model_validate(config.thresholds.model_dump())
+
+
+@router.post("/settings/notifications/test", dependencies=[Depends(require_admin)])
+def test_notification() -> dict[str, str]:
+    """Invia una notifica Telegram di prova (solo admin)."""
+    try:
+        notification_service.send("✅ Notifica di prova da Raspberry Dashboard")
+    except notification_service.NotificationError as exc:
+        raise HTTPException(status.HTTP_502_BAD_GATEWAY, detail=str(exc)) from exc
+    return {"status": "ok"}

@@ -5,9 +5,9 @@ FASE 1: ritornano dati sincronizzati dalla config; le metriche sono ancora vuote
 """
 from __future__ import annotations
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Query, status
 from fastapi.responses import Response
-from sqlalchemy import asc, desc, select
+from sqlalchemy import desc, select
 from sqlalchemy.orm import Session
 
 from app.db.session import get_db
@@ -16,8 +16,8 @@ from app.schemas.alert import AlertRead, EventCountRead, EventRead
 from app.schemas.command import CommandAuditRead, MystNodeInfo, ServiceLogs, ServiceStatus
 from app.schemas.device import DeviceRead
 from app.schemas.luogo import LuogoRead
-from app.schemas.metric import MetricRead
-from app.services import device_service, event_service
+from app.schemas.metric import MetricRead, MetricTrendPoint
+from app.services import device_service, event_service, metrics_service
 
 router = APIRouter(tags=["read"])
 
@@ -84,9 +84,19 @@ def metric_history(
     return [MetricRead.model_validate(m) for m in reversed(list(metrics))]
 
 
+@router.get("/devices/{device_id}/metrics/trend", response_model=list[MetricTrendPoint])
+def metric_trend(
+    device_id: str,
+    hours: int = Query(24, ge=1, le=24 * 31),
+    db: Session = Depends(get_db),
+) -> list[MetricTrendPoint]:
+    """Storico aggregato: medie a intervalli regolari sulle ultime `hours` ore."""
+    return metrics_service.metric_trend(db, device_id, hours)
+
+
 @router.get("/devices/{device_id}/metrics/export.csv")
 def export_metrics_csv(
-    device_id: str, limit: int = 1000, db: Session = Depends(get_db)
+    device_id: str, limit: int = 10000, db: Session = Depends(get_db)
 ) -> Response:
     """Esporta lo storico metriche di un device in formato CSV."""
     import csv
@@ -96,13 +106,14 @@ def export_metrics_csv(
     if device is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, detail="Device non trovato")
 
+    # Le `limit` righe piu' RECENTI, scritte in ordine cronologico.
     limit = max(1, min(limit, 10000))
     metrics = db.scalars(
         select(Metric)
         .where(Metric.device_id == device_id)
-        .order_by(asc(Metric.collected_at))
+        .order_by(desc(Metric.collected_at))
         .limit(limit)
-    ).all()
+    ).all()[::-1]
 
     buffer = io.StringIO()
     writer = csv.writer(buffer)
@@ -153,7 +164,6 @@ def device_services(device_id: str, db: Session = Depends(get_db)) -> list[Servi
     Operazione read-only: interroga systemctl is-active via SSH senza modifiche.
     """
     from app.services import command_service
-    from app.services.command_service import CommandError
     from app.services.config_loader import get_device_config, load_devices_config
     from app.ssh.client import SSHError
 
@@ -165,17 +175,14 @@ def device_services(device_id: str, db: Session = Depends(get_db)) -> list[Servi
     dev_cfg = get_device_config(config, device_id)
     services = dev_cfg.services if dev_cfg else []
 
-    result: list[ServiceStatus] = []
-    for name in services:
-        try:
-            ssh_result = command_service.run_readonly(
-                db, device, "service_status", service=name
-            )
-            state = ssh_result.stdout.strip() or "unknown"
-            result.append(ServiceStatus(name=name, active=(state == "active"), status=state))
-        except (SSHError, CommandError) as exc:
-            result.append(ServiceStatus(name=name, active=False, status=f"errore: {exc}"))
-    return result
+    try:
+        states = command_service.service_states(device, services)
+    except SSHError as exc:
+        states = dict.fromkeys(services, f"errore: {exc}")
+    return [
+        ServiceStatus(name=name, active=(state == "active"), status=state)
+        for name, state in states.items()
+    ]
 
 
 @router.get("/devices/{device_id}/myst/info", response_model=MystNodeInfo)

@@ -20,7 +20,7 @@ from app.models.device import Device
 from app.models.event import Event
 from app.schemas.command import CommandResult
 from app.ssh import allowlist
-from app.ssh.client import SSHClient, SSHError, SSHResult, SSHTarget
+from app.ssh.client import READONLY_TIMEOUT, SSHClient, SSHError, SSHResult, SSHTarget
 
 logger = get_logger(__name__)
 
@@ -28,8 +28,8 @@ logger = get_logger(__name__)
 # si spegne o riavvia): non va trattata come errore.
 _DISCONNECTING = {"reboot", "shutdown"}
 
-# Limite di lunghezza del dettaglio salvato in audit/log.
-_MAX_DETAIL = 2000
+# Limite di lunghezza del dettaglio salvato in audit/log (colonna String(1024)).
+_MAX_DETAIL = 1024
 
 # Lock in-process per prevenire aggiornamenti apt concorrenti sullo stesso
 # device (es. doppio click sul bottone "Aggiorna"): due 'apt-get' insieme si
@@ -153,12 +153,13 @@ def _detect_lan_subnet(device: Device) -> str:
     """Rileva sul device la subnet LAN da annunciare come route Tailscale."""
     client = SSHClient(_target(device))
     try:
-        iface_res = client.run(allowlist.READONLY_COMMANDS["default_iface"])
-        routes_res = client.run(allowlist.READONLY_COMMANDS["lan_routes"])
+        results = client.run_many(
+            {key: allowlist.READONLY_COMMANDS[key] for key in ("default_iface", "lan_routes")}
+        )
     except SSHError as exc:
         raise CommandError(f"Impossibile contattare il device: {exc}") from exc
-    iface = _parse_default_iface(iface_res.stdout)
-    subnet = _parse_lan_subnet(routes_res.stdout, iface)
+    iface = _parse_default_iface(results["default_iface"].stdout)
+    subnet = _parse_lan_subnet(results["lan_routes"].stdout, iface)
     if not subnet or not allowlist.is_valid_cidr(subnet):
         raise CommandError("Impossibile determinare la subnet LAN del device")
     return subnet
@@ -231,15 +232,15 @@ def run_command(
         if result.ok:
             result_status = "success"
             detail = result.stdout.strip() or "ok"
-        else:
-            detail = (result.stderr or result.stdout).strip() or f"exit={result.exit_code}"
-    except SSHError as exc:
-        if command_key in _DISCONNECTING:
-            # Disconnessione attesa: il comando e' stato inviato.
+        elif result.exit_code == -1 and command_key in _DISCONNECTING:
+            # Connessione caduta dopo l'invio: il device si sta spegnendo.
             result_status = "success"
             detail = "Comando inviato; connessione terminata (atteso)."
         else:
-            detail = str(exc)
+            detail = (result.stderr or result.stdout).strip() or f"exit={result.exit_code}"
+    except SSHError as exc:
+        # Connessione mai stabilita: il comando non e' partito, nemmeno un reboot.
+        detail = str(exc)
 
     # Aggiorna l'audit con l'esito.
     entry.status = result_status
@@ -395,4 +396,21 @@ def run_readonly(
         command_str = template.format(service=service)
     else:
         command_str = template
-    return SSHClient(_target(device)).run(command_str)
+    return SSHClient(_target(device)).run(command_str, timeout=READONLY_TIMEOUT)
+
+
+def service_states(device: Device, services: list[str]) -> dict[str, str]:
+    """Stato systemd (`is-active`) dei servizi indicati, su un'unica connessione SSH."""
+    template = allowlist.PRIVILEGED_COMMANDS["service_status"]
+    commands = {
+        name: template.format(service=name)
+        for name in services
+        if allowlist.is_valid_service_name(name)
+    }
+    results = SSHClient(_target(device)).run_many(commands) if commands else {}
+    return {
+        name: (results[name].stdout.strip() or "unknown")
+        if name in results
+        else "errore: Nome servizio non valido"
+        for name in services
+    }

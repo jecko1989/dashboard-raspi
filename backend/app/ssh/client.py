@@ -17,9 +17,28 @@ from app.core.logging import get_logger
 
 logger = get_logger(__name__)
 
+# Attesa massima (secondi) senza output da un comando read-only. I comandi
+# privilegiati non hanno timeout: interrompere apt o docker a meta' lascerebbe
+# processi orfani sul device.
+READONLY_TIMEOUT = 20.0
+
+# Keepalive SSH: se il device sparisce a comando in corso il traffico non
+# confermato fa cadere la connessione, invece di lasciarla appesa per sempre.
+_KEEPALIVE_SECONDS = 30
+
+# Errori possibili a connessione gia' stabilita (timeout incluso: e' un OSError).
+_EXEC_ERRORS = (paramiko.SSHException, OSError, EOFError)
+
 
 class SSHError(Exception):
     """Errore generico durante l'operazione SSH."""
+
+
+def _describe(exc: BaseException) -> str:
+    """Testo leggibile di un errore (i timeout di socket hanno messaggio vuoto)."""
+    if isinstance(exc, TimeoutError):
+        return "il comando non risponde (timeout)"
+    return str(exc) or type(exc).__name__
 
 
 _TOFU_LOCK = threading.Lock()
@@ -134,42 +153,71 @@ class SSHClient:
                 allow_agent=False,
                 look_for_keys=False,
             )
+        except paramiko.BadHostKeyException as exc:
+            client.close()
+            raise SSHError(
+                f"La host key SSH di {self.target.host} è cambiata: connessione rifiutata. "
+                "Se il device è stato reinstallato, rimuovi la sua riga dal file known_hosts "
+                "della dashboard; altrimenti qualcuno potrebbe intercettare la connessione."
+            ) from exc
         except Exception as exc:  # paramiko/socket errors
+            client.close()
             raise SSHError(
                 f"Connessione SSH fallita verso {self.target.host}: {exc}"
             ) from exc
 
+        client.get_transport().set_keepalive(_KEEPALIVE_SECONDS)
         return client
 
     @staticmethod
-    def _exec(client: paramiko.SSHClient, command: str) -> SSHResult:
-        _stdin, stdout, stderr = client.exec_command(command)
-        exit_code = stdout.channel.recv_exit_status()
+    def _collect(stdout, stderr, timeout: float | None) -> SSHResult:
+        """Legge l'esito di un comando gia' avviato."""
+        # Gli stream vanno letti PRIMA dell'exit code: con un output piu' grande
+        # della finestra SSH il comando remoto resterebbe bloccato in scrittura.
         out = stdout.read().decode("utf-8", errors="replace")
         err = stderr.read().decode("utf-8", errors="replace")
-        return SSHResult(exit_code=exit_code, stdout=out, stderr=err)
+        # recv_exit_status() ignora il timeout del canale: lo si applica qui.
+        if not stdout.channel.status_event.wait(timeout):
+            raise TimeoutError
+        return SSHResult(stdout.channel.recv_exit_status(), out, err)
 
-    def run(self, command: str) -> SSHResult:
-        """Esegue un singolo comando sul device remoto."""
+    @classmethod
+    def _exec(
+        cls, client: paramiko.SSHClient, command: str, timeout: float | None = None
+    ) -> SSHResult:
+        _stdin, stdout, stderr = client.exec_command(command, timeout=timeout)
+        return cls._collect(stdout, stderr, timeout)
+
+    def run(self, command: str, timeout: float | None = None) -> SSHResult:
+        """Esegue un singolo comando sul device remoto.
+
+        Solleva SSHError solo se la connessione non viene stabilita. Se cade dopo
+        l'invio del comando ritorna exit_code=-1: il comando puo' essere partito.
+        """
         client = self._build_client()
         try:
-            return self._exec(client, command)
+            return self._exec(client, command, timeout)
+        except _EXEC_ERRORS as exc:
+            return SSHResult(exit_code=-1, stdout="", stderr=_describe(exc))
         finally:
             client.close()
 
     def run_many(self, commands: dict[str, str]) -> dict[str, SSHResult]:
-        """Esegue piu' comandi su un'unica connessione. Ritorna {chiave: risultato}."""
+        """Esegue piu' comandi read-only su un'unica connessione: {chiave: risultato}.
+
+        Se la connessione cade o un comando non risponde solleva SSHError senza
+        provare i restanti: un device bloccato non deve fermare il ciclo.
+        """
         client = self._build_client()
         results: dict[str, SSHResult] = {}
         try:
             for key, command in commands.items():
                 try:
-                    results[key] = self._exec(client, command)
-                except Exception as exc:  # comando singolo fallito
-                    logger.warning(
-                        "Comando '%s' fallito su %s: %s", key, self.target.host, exc
-                    )
-                    results[key] = SSHResult(exit_code=-1, stdout="", stderr=str(exc))
+                    results[key] = self._exec(client, command, READONLY_TIMEOUT)
+                except _EXEC_ERRORS as exc:
+                    raise SSHError(
+                        f"Comando '{key}' interrotto su {self.target.host}: {_describe(exc)}"
+                    ) from exc
             return results
         finally:
             client.close()
@@ -204,6 +252,10 @@ class SSHClient:
                     err.strip(),
                 )
             return data
+        except _EXEC_ERRORS as exc:
+            raise SSHError(
+                f"Connessione interrotta con {self.target.host}: {_describe(exc)}"
+            ) from exc
         finally:
             client.close()
 
@@ -221,10 +273,11 @@ class SSHClient:
                 stdin.write(view[i : i + chunk])
             stdin.flush()
             stdin.channel.shutdown_write()
-            exit_code = stdout.channel.recv_exit_status()
-            out = stdout.read().decode("utf-8", errors="replace")
-            err = stderr.read().decode("utf-8", errors="replace")
-            return SSHResult(exit_code=exit_code, stdout=out, stderr=err)
+            return self._collect(stdout, stderr, None)
+        except _EXEC_ERRORS as exc:
+            raise SSHError(
+                f"Connessione interrotta con {self.target.host}: {_describe(exc)}"
+            ) from exc
         finally:
             client.close()
 

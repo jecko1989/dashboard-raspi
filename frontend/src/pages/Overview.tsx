@@ -5,6 +5,7 @@ import { useDevices } from '../hooks/useDevices';
 import { LuogoSection } from '../components/LuogoSection';
 import { LuogoFormModal } from '../components/LuogoFormModal';
 import { DeviceCreateModal } from '../components/DeviceCreateModal';
+import { StaleBanner } from '../components/StaleBanner';
 import { refreshAll } from '../services/api';
 
 // Dropdown "Aggiungi" con click-outside per chiudersi.
@@ -109,7 +110,7 @@ export function Overview() {
   if (loadingLuoghi || loadingDevs) {
     return <p className="text-gray-500">Caricamento…</p>;
   }
-  if (errLuoghi || errDevs) {
+  if (errLuoghi || (errDevs && devices.length === 0)) {
     return (
       <p className="text-red-600">
         Errore di caricamento: {errLuoghi ?? errDevs}
@@ -119,6 +120,7 @@ export function Overview() {
 
   return (
     <div>
+      <StaleBanner error={errDevs} />
       <div className="mb-6 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <h1 className="text-2xl font-bold">Overview</h1>

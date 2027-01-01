@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useAuth } from '../context/AuthContext';
 import type { Thresholds, ThresholdsUpdatePayload } from '../types';
-import { getThresholds, updateThresholds } from '../services/api';
+import { getThresholds, sendTestNotification, updateThresholds } from '../services/api';
 
 const inputClass =
   'mt-1 w-full rounded-md border border-gray-300 px-3 py-2 text-sm ' +
@@ -52,6 +52,26 @@ export function Settings() {
       })
       .catch((err) => setError((err as Error)?.message ?? 'Errore'));
   }, []);
+
+  const [notifyResult, setNotifyResult] = useState<{ ok: boolean; text: string } | null>(null);
+  const [notifying, setNotifying] = useState(false);
+
+  const handleTestNotification = async () => {
+    setNotifying(true);
+    setNotifyResult(null);
+    try {
+      await sendTestNotification();
+      setNotifyResult({ ok: true, text: 'Notifica inviata: controlla Telegram.' });
+    } catch (err) {
+      const detail = (err as { response?: { data?: { detail?: unknown } } })?.response?.data?.detail;
+      setNotifyResult({
+        ok: false,
+        text: typeof detail === 'string' ? detail : 'Invio non riuscito.',
+      });
+    } finally {
+      setNotifying(false);
+    }
+  };
 
   const rows: { label: string; value: string }[] = thresholds
     ? [
@@ -202,6 +222,28 @@ export function Settings() {
           Le soglie globali restano in config/devices.yaml con possibilità di override per singolo device.
         </p>
       </div>
+
+      {isAdmin && (
+        <div className="mt-6 rounded-lg border border-gray-200 bg-white p-4 shadow-sm dark:border-gray-700 dark:bg-gray-800 sm:p-6">
+          <h2 className="text-lg font-semibold">Notifiche Telegram</h2>
+          <p className="mb-4 text-sm text-gray-500 dark:text-gray-400">
+            Nuovi alert e alert risolti arrivano su Telegram se nel file .env sono impostati
+            TELEGRAM_BOT_TOKEN e TELEGRAM_CHAT_ID. I device silenziati non inviano notifiche.
+          </p>
+          <button
+            onClick={handleTestNotification}
+            disabled={notifying}
+            className="rounded-md border border-gray-300 px-4 py-2 text-sm font-medium hover:bg-gray-50 disabled:opacity-60 dark:border-gray-600 dark:hover:bg-gray-700"
+          >
+            {notifying ? 'Invio…' : 'Invia notifica di prova'}
+          </button>
+          {notifyResult && (
+            <p role="status" className={`mt-2 text-sm ${notifyResult.ok ? 'text-green-600' : 'text-red-600'}`}>
+              {notifyResult.text}
+            </p>
+          )}
+        </div>
+      )}
     </div>
   );
 }

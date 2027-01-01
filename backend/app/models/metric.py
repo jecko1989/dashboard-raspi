@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from datetime import datetime
 
-from sqlalchemy import DateTime, Float, ForeignKey, String, func
+from sqlalchemy import DateTime, Float, ForeignKey, Index, String, func
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db.base import Base
@@ -13,6 +13,8 @@ class Metric(Base):
     """Snapshot delle metriche di un device in un dato istante."""
 
     __tablename__ = "metrics"
+    # Ultima metrica e storico di un device: evita di ordinare tutte le sue righe.
+    __table_args__ = (Index("ix_metrics_device_time", "device_id", "collected_at"),)
 
     id: Mapped[int] = mapped_column(primary_key=True, autoincrement=True)
     device_id: Mapped[str] = mapped_column(

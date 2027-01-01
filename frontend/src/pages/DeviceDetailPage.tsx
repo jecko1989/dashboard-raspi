@@ -13,6 +13,7 @@ import {
 } from '../services/api';
 import { DeviceDetails } from '../components/DeviceDetails';
 import { MetricCard } from '../components/MetricCard';
+import { DeviceHistory } from '../components/DeviceHistory';
 import { MetricChart } from '../components/MetricChart';
 import { DeviceCommands } from '../components/DeviceCommands';
 import { DeviceServicesPanel } from '../components/DeviceServicesPanel';
@@ -23,6 +24,8 @@ import {
 } from '../components/DeviceSSHKey';
 import { DeviceFormModal } from '../components/DeviceFormModal';
 import { CommandModal } from '../components/CommandModal';
+import { StaleBanner } from '../components/StaleBanner';
+import { usePolling } from '../hooks/usePolling';
 import {
   formatFanMode,
   formatFanRpm,
@@ -64,7 +67,7 @@ const metricTrends = [
     label: 'Load 1m',
     value: (metric: Metric | null) => formatLoad(metric?.load_average_1m),
     dataKey: 'load_average_1m' as const,
-    color: '#0f766e',
+    color: '#0d9488',
   },
   {
     label: 'Ventola CPU',
@@ -171,6 +174,7 @@ export function DeviceDetailPage() {
       setDevice(dev);
       setMetric(met);
       setHistory(hist);
+      setError(null);
     } catch (err) {
       setError((err as Error)?.message ?? 'Errore');
     }
@@ -181,6 +185,7 @@ export function DeviceDetailPage() {
   useEffect(() => {
     void load();
   }, [load]);
+  usePolling(() => void load());
 
   const handleCheck = async () => {
     if (!deviceId) return;
@@ -217,11 +222,12 @@ export function DeviceDetailPage() {
     }
   };
 
-  if (error) return <p className="text-red-600">Errore: {error}</p>;
+  if (error && !device) return <p className="text-red-600">Errore: {error}</p>;
   if (!device) return <p className="text-gray-500">Caricamento…</p>;
 
   return (
     <div className="space-y-6">
+      <StaleBanner error={error} />
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <h1 className="break-words text-xl font-bold sm:text-2xl">{device.name}</h1>
         <div className="flex flex-wrap gap-2">
@@ -297,6 +303,8 @@ export function DeviceDetailPage() {
           )}
         </section>
       </div>
+
+      <DeviceHistory deviceId={device.id} series={metricTrends} />
 
       <section className="grid grid-cols-1 gap-6 xl:grid-cols-2">
         <div>

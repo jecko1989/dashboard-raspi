@@ -7,11 +7,15 @@ DeviceConfig.myst_docker, senza rompere i device che non lo hanno impostato.
 """
 from __future__ import annotations
 
+import io
+import zipfile
+
 import pytest
 
 from app.core.config import get_settings
 from app.models.device import Device
-from app.services import command_service
+from app.schemas.command import CommandResult
+from app.services import command_service, myst_service
 
 _CONFIG_YAML = """
 thresholds:
@@ -140,3 +144,21 @@ def test_myst_service_update_docker_node_rejects_native_device(config_file) -> N
 
     with pytest.raises(MystError):
         myst_service.update_docker_node(db=None, device=_device("rpi-nativo"))
+
+
+def test_restore_aborts_when_node_does_not_stop(monkeypatch) -> None:
+    """Estrarre sopra un nodo ancora attivo puo' corrompere i suoi database."""
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w") as zf:
+        zf.writestr(myst_service.TARGZ_ENTRY, b"dati")
+
+    commands: list[str] = []
+
+    def run_command(db, device, key, requested_by=None):
+        commands.append(key)
+        return CommandResult(device_id=device.id, command=key, status="error", detail="occupato")
+
+    monkeypatch.setattr(command_service, "run_command", run_command)
+    with pytest.raises(myst_service.MystError, match="non si è fermato: occupato"):
+        myst_service.restore_backup(None, _device("rpi-nativo"), buf.getvalue())
+    assert commands == ["myst_stop"]

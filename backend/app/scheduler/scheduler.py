@@ -10,7 +10,7 @@ from apscheduler.schedulers.background import BackgroundScheduler
 from app.core.config import get_settings
 from app.core.logging import get_logger
 from app.db.session import SessionLocal
-from app.services.metrics_service import run_collection_cycle
+from app.services.metrics_service import purge_old_metrics, run_collection_cycle
 
 logger = get_logger(__name__)
 
@@ -22,6 +22,7 @@ def _collection_job() -> None:
     db = SessionLocal()
     try:
         run_collection_cycle(db)
+        purge_old_metrics(db)
     except Exception:  # pragma: no cover - difensivo
         logger.exception("Errore durante il ciclo di raccolta metriche.")
     finally:

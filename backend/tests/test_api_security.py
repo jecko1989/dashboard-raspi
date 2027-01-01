@@ -13,6 +13,7 @@ from sqlalchemy.pool import StaticPool
 
 from app import models  # noqa: F401 - registra i modelli su Base.metadata
 from app.api.routes import auth as auth_routes
+from app.api.routes import shell as shell_routes
 from app.core.ratelimit import RateLimiter
 from app.core.security import create_access_token, hash_password
 from app.db.base import Base
@@ -56,6 +57,9 @@ MUTATIONS = [
     ("post", "/api/luoghi", {}),
     ("put", "/api/luoghi/x", {}),
     ("delete", "/api/luoghi/x", None),
+    ("post", "/api/devices/x/commands/reboot", {"confirm": True}),
+    ("post", "/api/devices/x/commands/shutdown", {"confirm": True}),
+    ("post", "/api/devices/x/commands/update", {"confirm": True}),
 ]
 
 
@@ -96,3 +100,24 @@ def test_tofu_saves_first_key_then_rejects_a_different_one(tmp_path):
     final = paramiko.SSHClient()
     final.load_host_keys(path)
     assert final._host_keys.check("pi1", key1) and final._host_keys.check("pi2", key2)
+
+
+def test_shell_token_travels_as_subprotocol_not_in_url(client, monkeypatch):
+    """Il JWT nell'URL finirebbe nei log: la query string non e' piu' accettata."""
+    monkeypatch.setattr(shell_routes, "SessionLocal", lambda: next(app.dependency_overrides[get_db]()))
+    token = create_access_token("boss")
+
+    def close_reason(url: str, **kwargs) -> str:
+        with client.websocket_connect(url, **kwargs) as ws:
+            return ws.receive()["reason"]
+
+    url = "/api/ws/devices/inesistente/shell"
+    # superata l'autenticazione, l'errore riguarda il device
+    assert close_reason(url, subprotocols=["bearer", token]) == "Device non trovato"
+    assert close_reason(f"{url}?token={token}") == "Token mancante"
+
+
+def test_notification_test_is_admin_only(client):
+    url = "/api/settings/notifications/test"
+    assert client.post(url, headers=_auth("mortal")).status_code == 403
+    assert client.post(url, headers=_auth("boss")).status_code == 502  # non configurate
